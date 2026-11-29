@@ -5,7 +5,36 @@
  * (arquivo .env na pasta frontend). Nunca coloque senhas ou chaves secretas
  * em variáveis EXPO_PUBLIC_: elas ficam visíveis no app.
  */
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/+$/, '');
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
+/**
+ * Endereço da API.
+ *
+ * No celular (Expo Go), "localhost" seria o próprio celular. Por isso, em
+ * desenvolvimento, "localhost" é trocado automaticamente pelo IP do computador
+ * que está rodando o Expo (o mesmo de "exp://192.168.x.x:8081").
+ */
+function resolveApiUrl(raw: string) {
+  let url = raw.trim().replace(/\/+$/, '');
+  if (!url) return '';
+  if (__DEV__ && Platform.OS !== 'web') {
+    const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+    if (devHost) url = url.replace(/\/\/(localhost|127\.0\.0\.1)(?=[:/]|$)/, `//${devHost}`);
+  }
+  if (__DEV__ && /:8081(\/|$)/.test(url)) {
+    console.warn(
+      '[UrbanShop] EXPO_PUBLIC_API_URL está usando a porta 8081, que é a do Expo. A API Java usa a porta 8080.',
+    );
+  }
+  return url;
+}
+
+export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL ?? '');
+
+if (__DEV__) {
+  console.log(`[UrbanShop] API: ${API_URL || '(não configurada)'}`);
+}
 
 /**
  * Segurança: fora do modo de desenvolvimento a API só é aceita em HTTPS.
