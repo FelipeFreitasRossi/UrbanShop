@@ -29,7 +29,7 @@ export default function ProductsPage() {
   return (
     <Screen
       title={selected ? `Produtos · ${selected.title}` : 'Produtos'}
-      description="Todos os produtos UrbanShop: camisetas oversized, shorts, tênis, bonés, corta-ventos e calças."
+      description="Todos os produtos UrbanShop: camisetas oversized, moletons, shorts, tênis, bonés, corta-ventos e calças."
     >
       <Section tight>
         <Container>

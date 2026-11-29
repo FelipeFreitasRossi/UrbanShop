@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Produtos{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Catálogo</div><h1>Produtos</h1><p class="dim small">{{ total }} produto{{ 's' if total != 1 }} encontrado{{ 's' if total != 1 }}</p></div>
+  <div class="actions">
+    {% if samples %}
+    <form method="post" action="/produtos/exemplos/remover" class="inline" data-confirm="Remover os {{ samples }} produtos de exemplo?">
+      {{ csrf_input(csrf) }}<button class="btn btn-sm btn-danger" type="submit">Remover exemplos ({{ samples }})</button>
+    </form>
+    {% else %}
+    <form method="post" action="/produtos/exemplos/adicionar" class="inline">
+      {{ csrf_input(csrf) }}<button class="btn btn-sm" type="submit">Adicionar produtos de exemplo</button>
+    </form>
+    {% endif %}
+    <a class="btn btn-gold" href="/produtos/novo">{{ icon('plus') }} Novo produto</a>
+  </div>
+</div>
+
+<form class="filters" method="get" action="/produtos" role="search">
+  <input type="text" name="q" value="{{ filters.q }}" placeholder="Buscar por nome ou SKU" aria-label="Buscar">
+  <select name="categoria" aria-label="Categoria">
+    <option value="">Todas as categorias</option>
+    {% for slug, label in CATEGORIES.items() %}<option value="{{ slug }}" {{ 'selected' if filters.categoria == slug }}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="Situação">
+    <option value="">Todas as situações</option>
+    {% for key, label in STATUSES.items() %}<option value="{{ key }}" {{ 'selected' if filters.status == key }}>{{ label }}</option>{% endfor %}
+  </select>
+  <select name="filtro" aria-label="Filtro">
+    <option value="">Sem filtro</option>
+    <option value="destaque" {{ 'selected' if filters.filtro == 'destaque' }}>Em destaque</option>
+    <option value="promocao" {{ 'selected' if filters.filtro == 'promocao' }}>Em promoção</option>
+    <option value="estoque-baixo" {{ 'selected' if filters.filtro == 'estoque-baixo' }}>Estoque baixo</option>
+    <option value="exemplo" {{ 'selected' if filters.filtro == 'exemplo' }}>Exemplos</option>
+  </select>
+  <button class="btn" type="submit">Filtrar</button>
+  {% if filters.q or filters.categoria or filters.status or filters.filtro %}<a class="btn btn-ghost" href="/produtos">Limpar</a>{% endif %}
+</form>
+
+<div class="card">
+{% if products %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Produto</th><th>Preço</th><th>Estoque</th><th>Situação</th><th class="sr-only">Ações</th></tr></thead>
+    <tbody>
+    {% for p in products %}
+      <tr>
+        <td><div class="prod">
+          {% if p.images %}<img class="thumb" src="{{ p.images[0] }}" alt="" loading="lazy">{% else %}<div class="thumb"></div>{% endif %}
+          <div><a href="/produtos/{{ p._id }}">{{ p.name }}</a>
+            <div class="dim small">{{ CATEGORIES.get(p.category, p.category) }} · {{ p.sku }}</div>
+            <div class="meta">
+              {% if p.featured %}<span class="badge gold">{{ icon('star') }} Destaque</span>{% endif %}
+              {% if p.onSale %}<span class="badge gold">{{ icon('tag') }} Promoção</span>{% endif %}
+              {% if p.sample %}<span class="badge">Exemplo</span>{% endif %}
+            </div>
+          </div></div></td>
+        <td class="price">{% if p.onSale %}<s>{{ p.priceCents | money }}</s><b class="gold">{{ p.promoPriceCents | money }}</b>{% else %}{{ p.priceCents | money }}{% endif %}</td>
+        <td><span class="badge {{ 'danger' if p.stock == 0 else ('warn' if p.stock <= 5 else '') }}">{{ p.stock }} un.</span></td>
+        <td><span class="badge {{ 'ok' if p.status == 'PUBLISHED' }}">{{ STATUSES.get(p.status, p.status) }}</span></td>
+        <td><div class="actions">
+          <form method="post" action="/produtos/{{ p._id }}/destaque" class="inline">
+            {{ csrf_input(csrf) }}<input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+            <button class="btn icon-btn {{ 'on' if p.featured }}" type="submit" title="{{ 'Tirar do destaque' if p.featured else 'Colocar em destaque' }}" aria-label="{{ 'Tirar do destaque' if p.featured else 'Colocar em destaque' }}" aria-pressed="{{ 'true' if p.featured else 'false' }}">{{ icon('star') }}</button>
+          </form>
+          <a class="btn icon-btn" href="/produtos/{{ p._id }}" title="Editar" aria-label="Editar {{ p.name }}">{{ icon('edit') }}</a>
+          <form method="post" action="/produtos/{{ p._id }}/excluir" class="inline" data-confirm="Excluir “{{ p.name }}”?">
+            {{ csrf_input(csrf) }}<button class="btn icon-btn btn-danger" type="submit" title="Excluir" aria-label="Excluir {{ p.name }}">{{ icon('trash') }}</button>
+          </form>
+        </div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Páginas">
+    {% set qs = '&q=' ~ (filters.q | urlencode) ~ '&categoria=' ~ filters.categoria ~ '&status=' ~ filters.status ~ '&filtro=' ~ filters.filtro %}
+    {% if page > 1 %}<a class="btn btn-sm" href="/produtos?pagina={{ page - 1 }}{{ qs }}">← Anterior</a>{% else %}<span></span>{% endif %}
+    <span class="dim small">Página {{ page }} de {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-sm" href="/produtos?pagina={{ page + 1 }}{{ qs }}">Próxima →</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+{% else %}
+  <div class="empty"><b>Nenhum produto aqui</b><span>Cadastre o primeiro produto ou adicione os produtos de exemplo para testar a loja.</span>
+  <a class="btn btn-gold" href="/produtos/novo">{{ icon('plus') }} Novo produto</a></div>
+{% endif %}
+</div>
+{% endblock %}

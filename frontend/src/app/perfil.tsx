@@ -6,6 +6,7 @@ import { Container } from '../components/layout/Container';
 import { Screen } from '../components/layout/Screen';
 import { Section } from '../components/layout/Section';
 import { LoyaltyCardVisual } from '../components/loyalty/LoyaltyCardVisual';
+import { RewardsList } from '../components/loyalty/RewardsList';
 import { Button } from '../components/ui/Button';
 import { UText } from '../components/ui/UText';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -139,7 +140,7 @@ export default function ProfilePage() {
               ) : null}
 
               <View style={styles.shortcuts}>
-                <Shortcut icon={Package} label="Meus pedidos" note="Em breve" />
+                <Shortcut icon={Package} label="Meus pedidos" onPress={() => router.push('/pedidos')} />
                 <Shortcut icon={MapPin} label="Endereços" note="Em breve" />
                 <Shortcut
                   icon={Settings}
@@ -161,6 +162,7 @@ export default function ProfilePage() {
               </Pressable>
             </View>
           </View>
+          <RewardsList />
         </Container>
       </Section>
     </Screen>

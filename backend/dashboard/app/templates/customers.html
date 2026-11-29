@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Clientes{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Clientes</div><h1>Clientes cadastrados</h1>
+  <p class="dim small">{{ all_customers }} no total · {{ verified }} com e-mail confirmado · dados reais da loja</p></div>
+</div>
+
+<form class="filters" method="get" action="/clientes" role="search">
+  <input type="text" name="q" value="{{ filters.q }}" placeholder="Buscar por nome ou e-mail" aria-label="Buscar cliente">
+  <select name="status" aria-label="Situação do e-mail">
+    <option value="">Todos</option>
+    <option value="confirmados" {{ 'selected' if filters.status == 'confirmados' }}>E-mail confirmado</option>
+    <option value="pendentes" {{ 'selected' if filters.status == 'pendentes' }}>E-mail pendente</option>
+  </select>
+  <button class="btn" type="submit">Filtrar</button>
+  {% if filters.q or filters.status %}<a class="btn btn-ghost" href="/clientes">Limpar</a>{% endif %}
+</form>
+
+<div class="card">
+{% if customers %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Cliente</th><th>Cidade</th><th>Urban Club</th><th>E-mail</th><th>Cadastro</th><th>Último acesso</th></tr></thead>
+    <tbody>
+    {% for c in customers %}
+      <tr>
+        <td><b>{{ c.name }}</b>{% if c.admin %} <span class="badge gold">Admin</span>{% endif %}{% if not c.active %} <span class="badge danger">Desativado</span>{% endif %}<div class="dim small">{{ c.email }}</div></td>
+        <td>{{ c.city }}</td>
+        <td>{{ c.tier }}<div class="dim small">{{ '{:,}'.format(c.points).replace(',', '.') }} pontos</div></td>
+        <td>{% if c.verified %}<span class="badge ok">Confirmado</span>{% else %}<span class="badge warn">Pendente</span>{% endif %}</td>
+        <td>{{ c.created_at | br_date }}</td>
+        <td>{{ c.last_login | br_date(true) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Páginas">
+    {% set qs = '&q=' ~ (filters.q | urlencode) ~ '&status=' ~ filters.status %}
+    {% if page > 1 %}<a class="btn btn-sm" href="/clientes?pagina={{ page - 1 }}{{ qs }}">← Anterior</a>{% else %}<span></span>{% endif %}
+    <span class="dim small">Página {{ page }} de {{ pages }} · {{ total }} clientes</span>
+    {% if page < pages %}<a class="btn btn-sm" href="/clientes?pagina={{ page + 1 }}{{ qs }}">Próxima →</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+  <p class="dim small spaced">Por privacidade (LGPD), CPF, telefone e endereço completo não aparecem no painel.</p>
+{% else %}
+  <div class="empty"><b>{{ 'Nenhum cliente encontrado' if filters.q or filters.status else 'Nenhum cliente cadastrado ainda' }}</b>
+  <span>{{ 'Tente outra busca.' if filters.q or filters.status else 'Quando alguém criar uma conta no app, aparece aqui.' }}</span></div>
+{% endif %}
+</div>
+{% endblock %}

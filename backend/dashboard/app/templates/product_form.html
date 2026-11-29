@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}{{ 'Editar produto' if product else 'Novo produto' }}{% endblock %}
+{% block content %}
+{% set price_value = form.price_raw if form.price_raw is defined else (form.price_cents | money_input) %}
+{% set promo_value = form.promo_raw if form.promo_raw is defined else (form.promo_cents | money_input) %}
+<div class="page-head">
+  <div><div class="eyebrow"><a href="/produtos" class="dim">Produtos</a> /</div><h1>{{ product.name if product else 'Novo produto' }}</h1>
+  {% if product and product.sample %}<p class="small dim">Produto de exemplo · fotos do Pexels (licença gratuita)</p>{% endif %}</div>
+</div>
+
+{% if errors %}<div class="flash error" role="alert">Confira os campos destacados.{% if errors.uploads %} {{ errors.uploads }}{% endif %}</div>{% endif %}
+
+<form method="post" enctype="multipart/form-data" action="{{ '/produtos/' ~ product._id if product else '/produtos/novo' }}" novalidate>
+  {{ csrf_input(csrf) }}
+  <div class="form-grid">
+    <div>
+      <section class="card">
+        <div class="card-head"><h2>Informações</h2></div>
+        <div class="field {{ 'has-error' if errors.name }}">
+          <label for="name">Nome do produto</label>
+          <input id="name" name="name" type="text" maxlength="90" value="{{ form.name or '' }}" required data-slug-source>
+          {{ field_error(errors, 'name') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.slug }}">
+          <label for="slug">Endereço na loja</label>
+          <input id="slug" name="slug" type="text" maxlength="90" value="{{ form.slug or '' }}" placeholder="gerado a partir do nome" data-slug-target>
+          <div class="hint">Aparece em /produto/<b data-slug-preview>{{ form.slug or '…' }}</b></div>
+          {{ field_error(errors, 'slug') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.description }}">
+          <label for="description">Descrição</label>
+          <textarea id="description" name="description" maxlength="2000" rows="5">{{ form.description or '' }}</textarea>
+          {{ field_error(errors, 'description') }}
+        </div>
+        <div class="row">
+          <div class="field {{ 'has-error' if errors.category }}">
+            <label for="category">Categoria</label>
+            <select id="category" name="category" data-category>
+              <option value="">Escolha…</option>
+              {% for slug, label in CATEGORIES.items() %}<option value="{{ slug }}" data-group="{{ size_group_of[slug] }}" {{ 'selected' if form.category == slug }}>{{ label }}</option>{% endfor %}
+            </select>
+            {{ field_error(errors, 'category') }}
+          </div>
+          <div class="field {{ 'has-error' if errors.gender }}">
+            <label for="gender">Para quem</label>
+            <select id="gender" name="gender">
+              {% for key, label in GENDERS.items() %}<option value="{{ key }}" {{ 'selected' if form.gender == key }}>{{ label }}</option>{% endfor %}
+            </select>
+            {{ field_error(errors, 'gender') }}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Fotos</h2><span class="dim small">a primeira é a capa · até 8</span></div>
+        <div class="field {{ 'has-error' if errors.images }}">
+          <label for="images">Links das fotos (um por linha)</label>
+          <textarea id="images" name="images" rows="4" placeholder="https://…" data-images>{{ form.images or '' }}</textarea>
+          {{ field_error(errors, 'images') }}
+          <div class="previews" data-previews aria-live="polite"></div>
+        </div>
+        <div class="dropzone">
+          <b>Ou envie do computador</b><div class="small">JPG, PNG ou WebP · até 8 MB cada · as fotos são otimizadas automaticamente</div>
+          <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple data-files>
+          <div class="previews" data-file-previews></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Tamanhos e cores</h2></div>
+        <div class="field {{ 'has-error' if errors.sizes }}">
+          <span class="sr-only">Tamanhos</span>
+          {% for group, sizes in size_groups.items() %}
+          <div class="chips size-group" data-size-group="{{ group }}">
+            {% for s in sizes %}<label class="chip"><input type="checkbox" name="sizes" value="{{ s }}" {{ 'checked' if s in (form.sizes or []) }}><span>{{ s }}</span></label>{% endfor %}
+          </div>
+          {% endfor %}
+          {{ field_error(errors, 'sizes') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.colors }}">
+          <label>Cores (nome e tom)</label>
+          {% for i in range(4) %}{% set c = (form.colors or [])[i] if (form.colors or []) | length > i else none %}
+          <div class="color-row">
+            <input type="text" name="color_name" maxlength="30" placeholder="{{ 'Ex.: Preto' if i == 0 else 'Outra cor (opcional)' }}" value="{{ c.name if c else '' }}" aria-label="Nome da cor {{ i + 1 }}">
+            <input type="color" name="color_hex" value="{{ c.hex if c else '#111111' }}" aria-label="Tom da cor {{ i + 1 }}">
+          </div>
+          {% endfor %}
+          {{ field_error(errors, 'colors') }}
+        </div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <div class="card-head"><h2>Preço e estoque</h2></div>
+        <div class="field {{ 'has-error' if errors.price }}">
+          <label for="price">Preço (R$)</label>
+          <input id="price" name="price" type="text" inputmode="decimal" placeholder="189,90" value="{{ price_value or '' }}">
+          {{ field_error(errors, 'price') }}
+        </div>
+        <label class="check"><input type="checkbox" name="on_sale" {{ 'checked' if form.on_sale }} data-sale-toggle>
+          <span>Colocar em promoção<small>Aparece na aba Ofertas com o preço antigo riscado.</small></span></label>
+        <div class="field {{ 'has-error' if errors.promo_price }}" data-sale-field>
+          <label for="promo_price">Preço promocional</label>
+          <input id="promo_price" name="promo_price" type="text" inputmode="decimal" placeholder="149,90 ou 20%" value="{{ promo_value or '' }}">
+          <div class="hint">Digite o novo preço ou um desconto em %.</div>
+          {{ field_error(errors, 'promo_price') }}
+        </div>
+        <div class="row">
+          <div class="field {{ 'has-error' if errors.stock }}">
+            <label for="stock">Estoque</label>
+            <input id="stock" name="stock" type="number" min="0" max="100000" value="{{ form.stock if form.stock is not none else 0 }}">
+            {{ field_error(errors, 'stock') }}
+          </div>
+          <div class="field {{ 'has-error' if errors.sku }}">
+            <label for="sku">SKU</label>
+            <input id="sku" name="sku" type="text" maxlength="40" value="{{ form.sku or '' }}" placeholder="automático">
+            {{ field_error(errors, 'sku') }}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Vitrine</h2></div>
+        <label class="check"><input type="checkbox" name="featured" {{ 'checked' if form.featured }}>
+          <span>Produto em destaque<small>Aparece em “Recomendados” na página inicial.</small></span></label>
+        <div class="field {{ 'has-error' if errors.status }}">
+          <label for="status">Situação</label>
+          <select id="status" name="status">
+            {% for key, label in STATUSES.items() %}<option value="{{ key }}" {{ 'selected' if form.status == key }}>{{ label }}</option>{% endfor %}
+          </select>
+          <div class="hint">Só produtos “Publicado” aparecem na loja.</div>
+          {{ field_error(errors, 'status') }}
+        </div>
+        {% if product %}<p class="small dim">Vendas: {{ product.salesCount or 0 }} · Atualizado em {{ product.updatedAt | br_date(true) }}{% if product.updatedBy %} por {{ product.updatedBy }}{% endif %}</p>{% endif %}
+      </section>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/produtos">Cancelar</a>
+    <button class="btn btn-gold" type="submit">{{ 'Salvar alterações' if product else 'Cadastrar produto' }}</button>
+  </div>
+</form>
+{% endblock %}

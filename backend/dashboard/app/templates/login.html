@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Entrar{% endblock %}
+{% block public %}
+<main class="login">
+  <form class="card" method="post" action="/login" autocomplete="on">
+    <div class="brand"><b>Urban<span>Shop</span></b><small>Painel do lojista</small></div>
+    <h1>Entrar</h1>
+    <p class="dim small">Área restrita da equipe UrbanShop.</p>
+    {% for f in flashes %}<div class="flash" role="status">{{ f.text }}</div>{% endfor %}
+    {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+    {{ csrf_input(csrf) }}
+    <div class="field">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" value="{{ email or '' }}" required autofocus autocomplete="username">
+    </div>
+    <div class="field">
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password">
+    </div>
+    <button class="btn btn-gold" type="submit">Entrar no painel</button>
+    <p class="lock">Área protegida · acesso bloqueado após 5 tentativas erradas</p>
+  </form>
+</main>
+{% endblock %}

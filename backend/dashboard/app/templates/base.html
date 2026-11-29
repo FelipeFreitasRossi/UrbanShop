@@ -1,0 +1,45 @@
+{% from "_macros.html" import icon, csrf_input %}<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Painel{% endblock %} · UrbanShop</title>
+  <link rel="stylesheet" href="/static/admin.css">
+  <script src="/static/admin.js" defer></script>
+</head>
+<body>
+{% if admin %}
+<div class="topbar">
+  <a class="brand" href="/"><b>Urban<span>Shop</span></b></a>
+  <button class="btn icon-btn" type="button" data-menu aria-label="Abrir menu">{{ icon('menu') }}</button>
+</div>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/"><b>Urban<span>Shop</span></b><small>Painel do lojista</small></a>
+    <nav class="nav" aria-label="Painel">
+      <a href="/" class="{{ 'active' if path == '/' }}">{{ icon('chart') }} Visão geral</a>
+      <a href="/vendas" class="{{ 'active' if path.startswith('/vendas') }}">{{ icon('cart') }} Vendas <span class="nav-badge" data-orders-badge hidden></span></a>
+      <a href="/produtos" class="{{ 'active' if path.startswith('/produtos') }}">{{ icon('box') }} Produtos</a>
+      <a href="/clientes" class="{{ 'active' if path.startswith('/clientes') }}">{{ icon('users') }} Clientes</a>
+      <a href="/recompensas" class="{{ 'active' if path.startswith('/recompensas') }}">{{ icon('gift') }} Urban Club</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="who"><b>{{ admin.name }}</b>{{ admin.email }}</div>
+      <form method="post" action="/logout" class="inline">
+        {{ csrf_input(csrf) }}
+        <button class="btn btn-sm btn-ghost" type="submit">{{ icon('logout') }} Sair</button>
+      </form>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
+    {% for f in flashes %}<div class="flash {{ 'error' if f.kind == 'error' }}" role="status">{{ f.text }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% else %}
+{% block public %}{% endblock %}
+{% endif %}
+</body>
+</html>

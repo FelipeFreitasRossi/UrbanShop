@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Aviso{% endblock %}
+{% block content %}
+<div class="card"><h1>Ops</h1><p class="dim">{{ message }}</p><a class="btn" href="/">Voltar ao painel</a></div>
+{% endblock %}
+{% block public %}
+<main class="login"><div class="card"><h1>Ops</h1><p class="dim">{{ message }}</p><a class="btn btn-gold" href="/">Voltar</a></div></main>
+{% endblock %}

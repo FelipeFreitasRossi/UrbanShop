@@ -1,6 +1,6 @@
 import { media } from './media';
 
-export type CategorySlug = 'camisetas' | 'shorts' | 'tenis' | 'bones' | 'corta-vento' | 'calcas';
+export type CategorySlug = 'camisetas' | 'moletons' | 'shorts' | 'tenis' | 'bones' | 'corta-vento' | 'calcas';
 
 export type Category = {
   slug: CategorySlug;
@@ -19,6 +19,13 @@ export const CATEGORIES: Category[] = [
     title: 'Camisetas Oversized',
     description: 'Modelagem ampla, malha encorpada e caimento preciso.',
     image: media.categories.camisetas,
+  },
+  {
+    slug: 'moletons',
+    label: 'Moletons',
+    title: 'Moletons',
+    description: 'Hoodies e moletons encorpados para as noites da cidade.',
+    image: media.categories.moletons,
   },
   {
     slug: 'shorts',

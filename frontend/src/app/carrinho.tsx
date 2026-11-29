@@ -17,9 +17,8 @@ import { radius, spacing } from '../theme/tokens';
 import { formatPrice } from '../utils/format';
 
 /**
- * Sacola. Comprar exige cadastro. O fechamento do pedido (frete, cupons, pontos e
- * pagamento pelo Mercado Pago) é construído na Etapa 6, com o servidor recalculando
- * preços e estoque.
+ * Sacola. Comprar exige cadastro. O fechamento fica em /checkout, onde o servidor
+ * recalcula preços, frete e estoque.
  */
 export default function CartPage() {
   const styles = useStyles();
@@ -76,10 +75,9 @@ export default function CartPage() {
                   <UText variant="title">Total estimado</UText>
                   <UText variant="h3">{formatPrice(subtotal)}</UText>
                 </View>
-                <Button label="Finalizar compra" variant="gold" size="lg" fullWidth disabled />
+                <Button label="Finalizar compra" variant="gold" size="lg" fullWidth href="/checkout" />
                 <UText variant="caption" align="center">
-                  O fechamento do pedido com frete e pagamento será liberado em breve. Preços e estoque são
-                  confirmados nessa etapa.
+                  Preços, estoque e frete são confirmados pelo servidor na próxima tela.
                 </UText>
               </View>
             </View>

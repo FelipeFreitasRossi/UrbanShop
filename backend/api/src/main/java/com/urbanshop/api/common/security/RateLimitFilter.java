@@ -39,7 +39,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/auth/forgot-password", new Rule(5, Duration.ofMinutes(15)),
             "/api/auth/reset-password", new Rule(10, Duration.ofMinutes(15)),
             "/api/auth/resend-verification", new Rule(5, Duration.ofMinutes(15)),
-            "/api/newsletter", new Rule(5, Duration.ofMinutes(15)));
+            "/api/newsletter", new Rule(5, Duration.ofMinutes(15)),
+            "/api/orders", new Rule(10, Duration.ofMinutes(10)),
+            "/api/orders/quote", new Rule(60, Duration.ofMinutes(5)));
 
     private final Map<String, Deque<Instant>> hits = new ConcurrentHashMap<>();
 

@@ -8,6 +8,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { sized } from '../../config/media';
 import { getCategory } from '../../config/navigation';
 import { useRevealProgress } from '../../motion/Reveal';
 import { useInteraction } from '../../motion/useInteraction';
@@ -42,7 +43,8 @@ export function ProductCard({ product, style, index = 0 }: ProductCardProps) {
   const quickAdd = useQuickAdd();
   const reveal = useRevealProgress({ delay: (index % 4) * 110, duration: 1000 });
 
-  const [cover, alt] = product.images;
+  // Cartão pequeno: pede a foto em 700px (bem mais leve que a original).
+  const [cover, alt] = product.images.map((url) => sized(url, 700));
   const sale = discountPercent(product.price, product.promotionalPrice);
   const soldOut = product.stock !== undefined && product.stock <= 0;
   const categoryLabel = getCategory(product.category)?.label ?? product.category;

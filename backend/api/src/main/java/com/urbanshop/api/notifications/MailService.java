@@ -57,6 +57,28 @@ public class MailService {
                 "Redefinição de senha", link);
     }
 
+    @Async
+    public void sendOrderReceived(String to, String name, String number, String total, String link) {
+        send(to, "Recebemos seu pedido " + number + " — UrbanShop",
+                layout("Pedido recebido, " + escape(firstName(name)) + "!",
+                        "Seu pedido <b>" + escape(number) + "</b> no valor de <b>" + escape(total) + "</b> foi registrado. "
+                                + "A loja vai confirmar o pagamento com você e avisar cada etapa até a entrega.",
+                        "Acompanhar pedido", link,
+                        "Você também acompanha o pedido em Minha conta > Meus pedidos."),
+                "Pedido recebido", link);
+    }
+
+    @Async
+    public void sendNewOrderToStore(String to, String number, String customer, String total, int items, String link) {
+        send(to, "Novo pedido " + number + " · " + total,
+                layout("Novo pedido na loja!",
+                        escape(customer) + " fez o pedido <b>" + escape(number) + "</b>: " + items
+                                + (items == 1 ? " item" : " itens") + ", total de <b>" + escape(total) + "</b>.",
+                        "Abrir no painel", link,
+                        "Confirme o pagamento e atualize a situação pelo painel para o cliente acompanhar."),
+                "Novo pedido", link);
+    }
+
     private void send(String to, String subject, String html, String devLabel, String link) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (mailHost == null || mailHost.isBlank() || sender == null) {

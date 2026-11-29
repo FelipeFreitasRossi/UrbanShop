@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Urban Club{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Urban Club</div><h1>Recompensas</h1><p class="dim small">O que o cliente pode trocar pelos pontos acumulados nas compras.</p></div>
+  <a class="btn btn-gold" href="/recompensas/nova">{{ icon('plus') }} Nova recompensa</a>
+</div>
+{% if rewards %}
+<div class="rewards">
+  {% for r in rewards %}
+  {% set expired = r.validUntil and r.validUntil < now %}
+  <article class="card reward {{ 'paused' if not r.active or expired }}">
+    <div class="meta">
+      <span class="badge gold">{{ REWARD_TYPES.get(r.type, r.type) }}</span>
+      {% if expired %}<span class="badge danger">Expirada</span>{% elif r.active %}<span class="badge ok">Ativa</span>{% else %}<span class="badge">Pausada</span>{% endif %}
+    </div>
+    <h2>{{ r.title }}</h2>
+    <p class="dim small">{{ r.description }}</p>
+    <div class="pts">{{ '{:,}'.format(r.pointsCost).replace(',', '.') }} <small>pontos</small></div>
+    <div class="small dim">
+      A partir do nível {{ TIERS.get(r.minTier, r.minTier) }}
+      {% if r.type == 'DESCONTO_PERCENTUAL' %} · {{ r.value }}% off{% elif r.type == 'DESCONTO_FIXO' %} · {{ r.value | money }} off{% endif %}
+      {% if r.stock is not none %} · {{ r.stock }} disponíveis{% endif %}
+      {% if r.validUntil %} · até {{ r.validUntil | br_date }}{% endif %}
+      · {{ r.redeemedCount or 0 }} resgates
+    </div>
+    <div class="foot">
+      <a class="btn btn-sm" href="/recompensas/{{ r._id }}">{{ icon('edit') }} Editar</a>
+      <form method="post" action="/recompensas/{{ r._id }}/ativar" class="inline">{{ csrf_input(csrf) }}
+        <button class="btn btn-sm" type="submit">{{ icon('pause') if r.active else icon('play') }} {{ 'Pausar' if r.active else 'Ativar' }}</button></form>
+      <form method="post" action="/recompensas/{{ r._id }}/excluir" class="inline" data-confirm="Excluir “{{ r.title }}”?">{{ csrf_input(csrf) }}
+        <button class="btn btn-sm icon-btn btn-danger" type="submit" aria-label="Excluir {{ r.title }}">{{ icon('trash') }}</button></form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="empty"><b>Nenhuma recompensa ainda</b><span>Crie a primeira: por exemplo, 10% de desconto por 500 pontos ou frete grátis por 300 pontos.</span>
+<a class="btn btn-gold" href="/recompensas/nova">{{ icon('plus') }} Nova recompensa</a></div></div>
+{% endif %}
+{% endblock %}

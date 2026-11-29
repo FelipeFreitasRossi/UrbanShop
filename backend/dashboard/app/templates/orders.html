@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Vendas{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Vendas</div><h1>Pedidos</h1><p class="dim small">{{ open_count }} pedido{{ 's' if open_count != 1 }} em andamento</p></div>
+  <button class="btn btn-sm" type="button" data-enable-alerts>{{ icon('bell') }} Ativar alertas de novo pedido</button>
+</div>
+
+<nav class="tabs" aria-label="Situação">
+  <a href="/vendas?status=abertos" class="{{ 'active' if status == 'abertos' }}">Em andamento <span>{{ open_count }}</span></a>
+  {% for key, label in labels.items() %}
+  <a href="/vendas?status={{ key }}" class="{{ 'active' if status == key }}">{{ label }} <span>{{ counts.get(key, 0) }}</span></a>
+  {% endfor %}
+  <a href="/vendas?status=todos" class="{{ 'active' if status == 'todos' }}">Todos</a>
+</nav>
+
+<form class="filters" method="get" action="/vendas" role="search">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="text" name="q" value="{{ search }}" placeholder="Número do pedido (URB-...)" aria-label="Número do pedido">
+  <button class="btn" type="submit">Buscar</button>
+</form>
+
+<div class="card">
+{% if orders %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Pedido</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Situação</th><th>Data</th></tr></thead>
+    <tbody>
+    {% for o in orders %}
+      <tr class="{{ 'is-new' if not o.seenByStore }}">
+        <td><a class="order-link" href="/vendas/{{ o.number }}">{{ o.number }}</a>{% if not o.seenByStore %} <span class="badge gold">Novo</span>{% endif %}</td>
+        <td>{{ (o.customer or {}).name }}<div class="dim small">{{ (o.customer or {}).email }}</div></td>
+        <td>{{ o['items'] | sum(attribute='quantity') }}</td>
+        <td><b>{{ o.totalCents | money }}</b></td>
+        <td><span class="badge status-{{ o.status | lower }}">{{ labels.get(o.status, o.status) }}</span></td>
+        <td>{{ o.createdAt | br_date(true) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if pages > 1 %}
+  <nav class="pager" aria-label="Páginas">
+    {% if page > 1 %}<a class="btn btn-sm" href="/vendas?status={{ status }}&q={{ search | urlencode }}&pagina={{ page - 1 }}">← Anterior</a>{% else %}<span></span>{% endif %}
+    <span class="dim small">Página {{ page }} de {{ pages }}</span>
+    {% if page < pages %}<a class="btn btn-sm" href="/vendas?status={{ status }}&q={{ search | urlencode }}&pagina={{ page + 1 }}">Próxima →</a>{% else %}<span></span>{% endif %}
+  </nav>
+  {% endif %}
+{% else %}
+  <div class="empty"><b>{{ 'Nenhum pedido em andamento' if status == 'abertos' else 'Nenhum pedido aqui' }}</b>
+  <span>Quando um cliente finalizar uma compra no app, o pedido aparece aqui e o painel avisa.</span></div>
+{% endif %}
+</div>
+{% endblock %}

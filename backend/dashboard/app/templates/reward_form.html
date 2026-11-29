@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}{{ 'Editar recompensa' if reward else 'Nova recompensa' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow"><a href="/recompensas" class="dim">Urban Club</a> /</div><h1>{{ reward.title if reward else 'Nova recompensa' }}</h1></div>
+</div>
+{% if errors %}<div class="flash error" role="alert">Confira os campos destacados.</div>{% endif %}
+<form method="post" action="{{ '/recompensas/' ~ reward._id if reward else '/recompensas/nova' }}" novalidate>
+  {{ csrf_input(csrf) }}
+  <div class="form-grid">
+    <section class="card">
+      <div class="field {{ 'has-error' if errors.title }}">
+        <label for="title">Nome da recompensa</label>
+        <input id="title" name="title" type="text" maxlength="80" value="{{ form.title or '' }}" placeholder="Ex.: 10% OFF na próxima compra">
+        {{ field_error(errors, 'title') }}
+      </div>
+      <div class="field {{ 'has-error' if errors.description }}">
+        <label for="description">Descrição para o cliente</label>
+        <textarea id="description" name="description" maxlength="600" rows="4">{{ form.description or '' }}</textarea>
+        {{ field_error(errors, 'description') }}
+      </div>
+      <div class="row">
+        <div class="field {{ 'has-error' if errors.type }}">
+          <label for="type">Tipo</label>
+          <select id="type" name="type" data-reward-type>
+            <option value="">Escolha…</option>
+            {% for key, label in REWARD_TYPES.items() %}<option value="{{ key }}" {{ 'selected' if form.type == key }}>{{ label }}</option>{% endfor %}
+          </select>
+          {{ field_error(errors, 'type') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.value }}" data-reward-value>
+          <label for="value" data-value-label>Valor</label>
+          <input id="value" name="value" type="text" inputmode="decimal" value="{{ form.value if form.value is defined and form.value is not none else '' }}">
+          {{ field_error(errors, 'value') }}
+        </div>
+      </div>
+      <div class="field {{ 'has-error' if errors.image_url }}">
+        <label for="image_url">Imagem (opcional)</label>
+        <input id="image_url" name="image_url" type="url" value="{{ form.image_url or '' }}" placeholder="https://…">
+        {{ field_error(errors, 'image_url') }}
+      </div>
+    </section>
+    <section class="card">
+      <div class="field {{ 'has-error' if errors.points_cost }}">
+        <label for="points_cost">Custo em pontos</label>
+        <input id="points_cost" name="points_cost" type="number" min="1" value="{{ form.points_cost or '' }}" placeholder="500">
+        {{ field_error(errors, 'points_cost') }}
+      </div>
+      <div class="field {{ 'has-error' if errors.min_tier }}">
+        <label for="min_tier">Nível mínimo</label>
+        <select id="min_tier" name="min_tier">
+          {% for key, label in TIERS.items() %}<option value="{{ key }}" {{ 'selected' if form.min_tier == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        {{ field_error(errors, 'min_tier') }}
+      </div>
+      <div class="row">
+        <div class="field {{ 'has-error' if errors.stock }}">
+          <label for="stock">Quantidade</label>
+          <input id="stock" name="stock" type="number" min="0" value="{{ form.stock if form.stock is not none else '' }}" placeholder="ilimitada">
+          {{ field_error(errors, 'stock') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.valid_until }}">
+          <label for="valid_until">Válida até</label>
+          <input id="valid_until" name="valid_until" type="date" value="{{ form.valid_until or '' }}">
+          {{ field_error(errors, 'valid_until') }}
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" name="active" {{ 'checked' if form.active }}>
+        <span>Ativa<small>Clientes do Urban Club veem e podem resgatar.</small></span></label>
+    </section>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/recompensas">Cancelar</a>
+    <button class="btn btn-gold" type="submit">{{ 'Salvar alterações' if reward else 'Criar recompensa' }}</button>
+  </div>
+</form>
+{% endblock %}

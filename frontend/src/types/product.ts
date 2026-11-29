@@ -1,6 +1,6 @@
 /**
  * Formato dos produtos retornados pela API Java (Spring Boot).
- * Os nomes seguem o contrato que será implementado na Etapa 5.
+ * Os produtos são cadastrados no painel do lojista (backend/dashboard, Python).
  */
 export type ProductStatus = 'PUBLISHED' | 'DRAFT' | 'ARCHIVED';
 
@@ -16,6 +16,9 @@ export type Product = {
   description: string;
   category: string;
   subcategory?: string | null;
+  gender?: 'masculino' | 'feminino' | 'unissex' | '';
+  /** Marcado como destaque no painel do lojista. */
+  featured?: boolean;
   images: string[];
   /** Preço em reais (ex.: 189.9). */
   price: number;

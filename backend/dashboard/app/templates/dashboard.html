@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Visão geral{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Visão geral</div><h1>Como a loja está indo</h1></div>
+  <a class="btn btn-gold" href="/produtos/novo">{{ icon('plus') }} Novo produto</a>
+</div>
+
+<section class="kpis" aria-label="Indicadores">
+  <a class="kpi" href="/vendas"><div class="label">Pedidos para atender</div><div class="value {{ 'gold' if kpis.orders_todo }}">{{ kpis.orders_todo }}</div><div class="note">aguardando a loja</div></a>
+  <div class="kpi"><div class="label">Vendas · 30 dias</div><div class="value">{{ kpis.orders_30d }}</div><div class="note">pedidos pagos</div></div>
+  <div class="kpi"><div class="label">Faturamento · 30 dias</div><div class="value">{{ kpis.revenue_30d }}</div><div class="note">pedidos pagos</div></div>
+  <a class="kpi" href="/produtos?status=PUBLISHED"><div class="label">Produtos na loja</div><div class="value">{{ kpis.published }}</div><div class="note">publicados</div></a>
+  <a class="kpi" href="/produtos?filtro=destaque"><div class="label">Em destaque</div><div class="value">{{ kpis.featured }}</div><div class="note">aba Recomendados</div></a>
+  <a class="kpi" href="/produtos?filtro=promocao"><div class="label">Em promoção</div><div class="value">{{ kpis.on_sale }}</div><div class="note">aba Ofertas</div></a>
+  <a class="kpi" href="/produtos?filtro=estoque-baixo"><div class="label">Estoque baixo</div><div class="value {{ 'gold' if kpis.low_stock }}">{{ kpis.low_stock }}</div><div class="note">até {{ low_stock_limit }} unidades</div></a>
+  <a class="kpi" href="/clientes"><div class="label">Clientes</div><div class="value">{{ kpis.customers }}</div><div class="note">{{ kpis.customers_verified }} confirmados · +{{ kpis.customers_30d }} em 30 dias</div></a>
+  <div class="kpi"><div class="label">Urban Club</div><div class="value">{{ kpis.members }}</div><div class="note">cartões de fidelidade</div></div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Produtos mais vendidos</h2><span class="dim small">unidades · todos os pedidos pagos</span></div>
+    {% if graphs.top %}
+      <div class="chart">{{ graphs.top | safe }}</div>
+      <details class="table-view"><summary>Ver em tabela</summary>
+        <div class="table-wrap"><table><thead><tr><th>Produto</th><th>Unidades</th><th>Receita</th></tr></thead><tbody>
+        {% for row in top %}<tr><td>{{ row.name }}</td><td>{{ row.quantity }}</td><td>{{ row.revenue }}</td></tr>{% endfor %}
+        </tbody></table></div>
+      </details>
+    {% else %}
+      <div class="empty"><b>Ainda não há vendas</b><span>O ranking aparece aqui assim que os primeiros pedidos forem pagos (checkout da Etapa 6).</span></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Faturamento por dia</h2><span class="dim small">últimos 30 dias</span></div>
+    {% if graphs.revenue %}
+      <div class="chart">{{ graphs.revenue | safe }}</div>
+    {% else %}
+      <div class="empty"><b>Sem faturamento no período</b><span>Os valores aparecem quando houver pedidos pagos.</span></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Catálogo por categoria</h2><span class="dim small">produtos publicados</span></div>
+    {% if graphs.categories %}
+      <div class="chart">{{ graphs.categories | safe }}</div>
+      <details class="table-view"><summary>Ver em tabela</summary>
+        <table><tbody>{% for c in categories %}<tr><td>{{ c.label }}</td><td>{{ c.count }}</td></tr>{% endfor %}</tbody></table>
+      </details>
+    {% else %}
+      <div class="empty"><b>Nenhum produto publicado</b><span>Cadastre um produto ou adicione os exemplos em <a href="/produtos">Produtos</a>.</span></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Membros do Urban Club por nível</h2><a class="small gold" href="/recompensas">Recompensas →</a></div>
+    {% if graphs.tiers %}
+      <div class="chart">{{ graphs.tiers | safe }}</div>
+    {% else %}
+      <div class="empty"><b>Nenhum membro ainda</b><span>Cada cliente cadastrado ganha um cartão Urban Club.</span></div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid-2 spaced">
+  <section class="card">
+    <div class="card-head"><h2>Novos cadastros por dia</h2><span class="dim small">últimos 30 dias</span></div>
+    {% if graphs.signups %}
+      <div class="chart">{{ graphs.signups | safe }}</div>
+    {% else %}
+      <div class="empty"><b>Nenhum cadastro nos últimos 30 dias</b><span>Cada conta criada no app entra aqui.</span></div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Últimos clientes</h2><a class="small gold" href="/clientes">Ver todos →</a></div>
+    {% if recent_customers %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>Cliente</th><th>Cidade</th><th>E-mail</th><th>Cadastro</th></tr></thead>
+        <tbody>
+        {% for c in recent_customers %}
+          <tr><td><b>{{ c.name }}</b><div class="dim small">{{ c.email }}</div></td><td>{{ c.city }}</td>
+          <td>{% if c.verified %}<span class="badge ok">Confirmado</span>{% else %}<span class="badge warn">Pendente</span>{% endif %}</td>
+          <td>{{ c.created_at | br_date }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    {% else %}
+      <div class="empty"><b>Nenhum cliente cadastrado ainda</b><span>Quando alguém criar uma conta no app, aparece aqui.</span></div>
+    {% endif %}
+  </section>
+</div>
+
+{% if low_stock %}
+<section class="card spaced">
+  <div class="card-head"><h2>Repor estoque</h2><a class="small gold" href="/produtos?filtro=estoque-baixo">Ver todos →</a></div>
+  <div class="table-wrap"><table><tbody>
+  {% for p in low_stock %}
+    <tr><td><div class="prod">{% if p.images %}<img class="thumb" src="{{ p.images[0] }}" alt="" loading="lazy">{% endif %}<a href="/produtos/{{ p._id }}">{{ p.name }}</a></div></td>
+    <td><span class="badge {{ 'danger' if p.stock == 0 else 'warn' }}">{{ p.stock }} un.</span></td></tr>
+  {% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}
