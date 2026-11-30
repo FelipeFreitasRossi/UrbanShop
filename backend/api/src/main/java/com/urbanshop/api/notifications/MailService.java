@@ -69,6 +69,17 @@ public class MailService {
     }
 
     @Async
+    public void sendPaymentApproved(String to, String name, String number, String total, String method, String link) {
+        send(to, "Pagamento aprovado · Pedido " + number,
+                layout("Pagamento aprovado, " + escape(firstName(name)) + "!",
+                        "Recebemos o pagamento de <b>" + escape(total) + "</b> (" + escape(method) + ") do pedido <b>"
+                                + escape(number) + "</b>. Agora é com a gente: já vamos separar suas peças.",
+                        "Acompanhar pedido", link,
+                        "Você acompanha cada etapa em Minha conta > Meus pedidos."),
+                "Pagamento aprovado", link);
+    }
+
+    @Async
     public void sendNewOrderToStore(String to, String number, String customer, String total, int items, String link) {
         send(to, "Novo pedido " + number + " · " + total,
                 layout("Novo pedido na loja!",

@@ -69,7 +69,12 @@
     <section class="card">
       <div class="card-head"><h2>Cliente</h2></div>
       <p><b>{{ customer.name }}</b><br><span class="dim">{{ customer.email }}</span></p>
-      <p class="small dim">Pagamento: {{ 'confirmado' if (order.payment or {}).status == 'CONFIRMED' else 'a combinar com o cliente' }}</p>
+      {% set pay = order.payment or {} %}
+      <p class="small dim">Pagamento:
+        {% if pay.status == 'CONFIRMED' %}<span class="badge ok">Aprovado</span>
+          {% if pay.mpPaymentId %} pelo Mercado Pago ({{ 'PIX' if pay.paidWith == 'pix' else 'cartão' }}) · ID {{ pay.mpPaymentId }}{% else %} confirmado manualmente{% endif %}
+        {% else %}<span class="badge warn">Aguardando</span> o cliente paga pelo app (PIX ou cartão){% endif %}
+      </p>
     </section>
     <section class="card">
       <div class="card-head"><h2>Entrega</h2></div>

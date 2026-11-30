@@ -101,18 +101,22 @@ export function QuickViewModal({ product, visible, onClose, onClosed }: QuickVie
           {isMobile ? <View style={styles.handle} /> : null}
 
           {/* No celular: foto em cima e informações roláveis embaixo. No desktop: lado a lado. */}
+          {/* Celular: foto e informações rolam juntas (a foto sobe com o conteúdo).
+              Desktop: foto à esquerda e informações roláveis à direita. */}
           <View style={isMobile ? styles.columnLayout : [styles.rowLayout, { height: galleryHeight }]}>
-            <Gallery
-              images={product.images}
-              width={galleryWidth}
-              height={galleryHeight}
-              name={product.name}
-            />
+            {!isMobile ? (
+              <Gallery images={product.images} width={galleryWidth} height={galleryHeight} name={product.name} />
+            ) : null}
             <Details
               product={product}
               onClose={onClose}
               bottomInset={isMobile ? insets.bottom : 0}
               wide={!isMobile}
+              header={
+                isMobile ? (
+                  <Gallery images={product.images} width={galleryWidth} height={galleryHeight} name={product.name} />
+                ) : null
+              }
             />
           </View>
 
@@ -186,11 +190,14 @@ function Details({
   onClose,
   bottomInset,
   wide,
+  header,
 }: {
   product: QuickViewProduct;
   onClose: () => void;
   bottomInset: number;
   wide: boolean;
+  /** Conteúdo que rola junto, acima das informações (a galeria no celular). */
+  header?: React.ReactNode;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -263,9 +270,11 @@ function Details({
   return (
     <ScrollView
       style={wide ? styles.detailsWide : styles.detailsNarrow}
-      contentContainerStyle={[styles.detailsContent, { paddingBottom: spacing.lg + bottomInset }]}
+      contentContainerStyle={{ paddingBottom: spacing.lg + bottomInset }}
       showsVerticalScrollIndicator={false}
     >
+      {header}
+      <View style={styles.detailsContent}>
       <UText variant="eyebrow">{getCategory(product.category)?.title ?? product.category}</UText>
       <UText variant="h3" style={styles.name}>
         {product.name}
@@ -381,6 +390,7 @@ function Details({
           <Button label="Ver detalhes" onPress={goToProduct} variant="ghost" arrow />
         </View>
       </View>
+      </View>
     </ScrollView>
   );
 }
@@ -434,7 +444,7 @@ const useStyles = makeStyles((colors) => ({
   rowLayout: { flexDirection: 'row' },
   detailsNarrow: { flexGrow: 0, flexShrink: 1 },
   detailsWide: { flex: 1 },
-  detailsContent: { padding: spacing.lg, gap: spacing.sm },
+  detailsContent: { padding: spacing.lg, paddingBottom: 0, gap: spacing.sm },
   name: { marginTop: 2 },
   prices: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   priceBig: { fontSize: 20, lineHeight: 26 },

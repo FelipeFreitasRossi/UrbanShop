@@ -21,7 +21,7 @@ STATUS_LABELS = {
 FLOW = ["PENDING_PAYMENT", "PAID", "PREPARING", "SHIPPED", "DELIVERED"]
 NEXT = {"PENDING_PAYMENT": "PAID", "PAID": "PREPARING", "PREPARING": "SHIPPED", "SHIPPED": "DELIVERED"}
 NEXT_ACTION = {
-    "PENDING_PAYMENT": "Confirmar pagamento",
+    "PENDING_PAYMENT": "Confirmar pagamento manualmente",
     "PAID": "Começar a preparar",
     "PREPARING": "Marcar como saiu para entrega",
     "SHIPPED": "Confirmar entrega",

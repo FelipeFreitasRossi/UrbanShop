@@ -1,20 +1,6 @@
-/**
- * Cliente HTTP da UrbanShop.
- *
- * A URL da API Java vem da variável de ambiente EXPO_PUBLIC_API_URL
- * (arquivo .env na pasta frontend). Nunca coloque senhas ou chaves secretas
- * em variáveis EXPO_PUBLIC_: elas ficam visíveis no app.
- */
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-/**
- * Endereço da API.
- *
- * No celular (Expo Go), "localhost" seria o próprio celular. Por isso, em
- * desenvolvimento, "localhost" é trocado automaticamente pelo IP do computador
- * que está rodando o Expo (o mesmo de "exp://192.168.x.x:8081").
- */
 function resolveApiUrl(raw: string) {
   let url = raw.trim().replace(/\/+$/, '');
   if (!url) return '';
@@ -36,22 +22,15 @@ if (__DEV__) {
   console.log(`[UrbanShop] API: ${API_URL || '(não configurada)'}`);
 }
 
-/**
- * Segurança: fora do modo de desenvolvimento a API só é aceita em HTTPS.
- * Assim senhas e tokens nunca trafegam sem criptografia.
- */
 const INSECURE_API = !__DEV__ && API_URL.startsWith('http://');
 
-// ---------- Token de acesso (JWT) ----------
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
-/** Definido pelo AuthProvider após o login (e limpo no logout). */
 export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
-/** Chamado quando o servidor responde 401 (sessão expirada ou inválida). */
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
 }
@@ -61,7 +40,6 @@ export type ApiErrorCode = 'NOT_CONFIGURED' | 'NETWORK' | 'TIMEOUT' | 'HTTP' | '
 export class ApiError extends Error {
   code: ApiErrorCode;
   status: number;
-  /** Erros por campo enviados pelo backend (ex.: { cpf: 'CPF já cadastrado' }). */
   fieldErrors?: Record<string, string>;
 
   constructor(code: ApiErrorCode, message: string, status = 0, fieldErrors?: Record<string, string>) {

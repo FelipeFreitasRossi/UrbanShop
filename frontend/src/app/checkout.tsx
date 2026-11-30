@@ -191,8 +191,8 @@ export default function CheckoutPage() {
                 <View style={styles.payment}>
                   <UText variant="label">Pagamento</UText>
                   <UText variant="small">
-                    Depois do pedido, a loja entra em contato para combinar o pagamento (PIX ou cartão) e confirma
-                    por aqui. Você acompanha tudo em Meus pedidos.
+                    PIX (aprovação na hora) ou cartão em até 6x, pelo Mercado Pago. Você escolhe na próxima tela,
+                    logo depois de confirmar o pedido.
                   </UText>
                 </View>
 

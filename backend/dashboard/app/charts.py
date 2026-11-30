@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import io
+import math
 import logging
 import re
 from collections.abc import Callable, Sequence
@@ -119,3 +120,48 @@ def columns(
         bar.set_gid(gid)
         tooltips[gid] = f"{label}: {fmt(value)}"
     return _to_svg(fig, tooltips)
+
+
+def donut(
+    labels: Sequence[str],
+    values: Sequence[float],
+    colors: Sequence[str],
+    fmt: Callable[[float], str],
+    center_value: str,
+    center_label: str,
+    chart_id: str,
+) -> str:
+    """Gráfico de pizza (rosca) desenhado em SVG pelo Python.
+
+    Anel fino com respiro entre as fatias, valor total no centro e animação de
+    entrada (desligada para quem prefere menos movimento). Passar o mouse numa
+    fatia mostra o valor exato.
+    """
+    total = float(sum(values)) or 1.0
+    radius = 42.0
+    circumference = 2 * math.pi * radius
+    gap = 2.2 if len(values) > 1 else 0.0
+    offset = 0.0
+    segments = []
+    for i, (label, value, color) in enumerate(zip(labels, values, colors)):
+        length = circumference * (value / total)
+        visible = max(length - gap, 0.6)
+        tip = html.escape(f"{label}: {fmt(value)} ({value / total:.0%})".replace(".", ","))
+        segments.append(
+            f'<circle class="slice" data-slice="{chart_id}-{i}" cx="60" cy="60" r="{radius}" fill="none" '
+            f'stroke="{color}" stroke-width="13" '
+            f'style="--len:{visible:.2f};--c:{circumference:.2f};--d:{i * 70}ms" '
+            f'stroke-dasharray="{visible:.2f} {circumference:.2f}" stroke-dashoffset="{-offset:.2f}" '
+            f'transform="rotate(-90 60 60)"><title>{tip}</title></circle>'
+        )
+        offset += length
+    # Texto do centro sempre cabe dentro do anel.
+    size = 18 if len(center_value) <= 4 else 14 if len(center_value) <= 7 else 11.5
+    return (
+        f'<svg class="donut" viewBox="0 0 120 120" role="img" aria-label="{html.escape(center_value)} {html.escape(center_label)}">'
+        f'<circle cx="60" cy="60" r="{radius}" fill="none" stroke="#1d1d1d" stroke-width="13"/>'
+        + "".join(segments)
+        + f'<text x="60" y="58" text-anchor="middle" class="donut-value" style="font-size:{size}px">{html.escape(center_value)}</text>'
+        f'<text x="60" y="72" text-anchor="middle" class="donut-label">{html.escape(center_label)}</text>'
+        "</svg>"
+    )

@@ -18,7 +18,7 @@ import { UText } from '../ui/UText';
 
 type Props = {
   visible: boolean;
-  variant: 'placed' | 'delivered';
+  variant: 'placed' | 'paid' | 'delivered';
   orderNumber: string;
   onClose: () => void;
 };
@@ -27,7 +27,13 @@ const COPY = {
   placed: {
     eyebrow: 'Pedido confirmado',
     title: 'Pedido recebido!',
-    text: 'A loja já foi avisada. Você acompanha cada etapa por aqui até a entrega.',
+    text: 'Agora é só pagar com PIX ou cartão para a loja começar a separar suas peças.',
+    button: 'Ir para o pagamento',
+  },
+  paid: {
+    eyebrow: 'Pagamento aprovado',
+    title: 'Pagamento aprovado!',
+    text: 'Recebemos seu pagamento. A loja já foi avisada e vai separar suas peças.',
     button: 'Acompanhar pedido',
   },
   delivered: {

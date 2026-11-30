@@ -1,8 +1,7 @@
 package com.urbanshop.api.auth;
 
-import java.net.URI;
-
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -73,10 +72,16 @@ public class AuthController {
 
     /** Aberto pelo link do e-mail: confirma e leva o cliente para a tela de login do app. */
     @GetMapping("/verify-email")
-    public ResponseEntity<Void> verifyEmail(@RequestParam(required = false) String token) {
+    public ResponseEntity<String> verifyEmail(@RequestParam(required = false) String token) {
         boolean ok = auth.verifyEmail(token);
-        URI target = URI.create(auth.frontendUrl() + "/entrar?verificado=" + (ok ? "ok" : "erro"));
-        return ResponseEntity.status(HttpStatus.FOUND).location(target).build();
+        // Mostra uma página própria (não depende do servidor do Expo estar aberto).
+        return ResponseEntity.status(ok ? HttpStatus.OK : HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.TEXT_HTML)
+                .header("Content-Security-Policy",
+                        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                .header("Cache-Control", "no-store")
+                .header("Referrer-Policy", "no-referrer")
+                .body(EmailConfirmedPage.render(ok, auth.frontendUrl()));
     }
 
     @PostMapping("/resend-verification")

@@ -1,10 +1,5 @@
 import { apiRequest } from './api';
 
-/**
- * Contrato de autenticação com a API Java (Spring Boot + Spring Security + JWT).
- * Os mesmos campos e validações serão implementados no backend.
- */
-
 export type Address = {
   id?: string;
   label?: string;

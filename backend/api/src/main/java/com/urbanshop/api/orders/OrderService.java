@@ -42,6 +42,7 @@ import com.urbanshop.api.orders.OrderDtos.QuoteItem;
 import com.urbanshop.api.orders.OrderDtos.QuoteResponse;
 import com.urbanshop.api.orders.OrderDtos.StatusEvent;
 import com.urbanshop.api.orders.OrderDtos.Tracking;
+import com.urbanshop.api.payments.MercadoPagoClient;
 import com.urbanshop.api.users.User;
 import com.urbanshop.api.users.UserRepository;
 
@@ -65,6 +66,7 @@ public class OrderService {
     private final UserRepository users;
     private final AddressRepository addresses;
     private final MailService mail;
+    private final MercadoPagoClient mercadoPago;
     private final TransactionTemplate transaction;
     private final String frontendUrl;
     private final String dashboardUrl;
@@ -73,7 +75,7 @@ public class OrderService {
     private final long freeShippingFromCents;
 
     public OrderService(MongoTemplate mongo, UserRepository users, AddressRepository addresses, MailService mail,
-            PlatformTransactionManager transactionManager, AppProperties properties,
+            MercadoPagoClient mercadoPago, PlatformTransactionManager transactionManager, AppProperties properties,
             @Value("${app.dashboard-url:http://localhost:8000}") String dashboardUrl,
             @Value("${app.orders.notify-email:}") String storeEmail,
             @Value("${app.shipping.flat-cents:2490}") long shippingCents,
@@ -82,6 +84,7 @@ public class OrderService {
         this.users = users;
         this.addresses = addresses;
         this.mail = mail;
+        this.mercadoPago = mercadoPago;
         this.transaction = new TransactionTemplate(transactionManager);
         this.frontendUrl = trimSlash(properties.frontendUrl());
         this.dashboardUrl = trimSlash(dashboardUrl);
@@ -201,6 +204,7 @@ public class OrderService {
 
         Address address = pickAddress(userId, request.addressId());
 
+        boolean onlinePayment = mercadoPago.configured();
         Document order = transaction.execute(status -> {
             Priced priced = price(request.items());
             if (!priced.ok()) {
@@ -253,7 +257,8 @@ public class OrderService {
                             .append("city", address.getCity())
                             .append("state", address.getState())
                             .append("country", address.getCountry()))
-                    .append("payment", new Document("method", "A_COMBINAR").append("status", "PENDING"))
+                    .append("payment", new Document("method", onlinePayment ? "MERCADO_PAGO" : "A_COMBINAR")
+                            .append("status", "PENDING"))
                     .append("notes", blankToNull(request.notes()))
                     .append("status", "PENDING_PAYMENT")
                     .append("statusHistory", List.of(new Document("status", "PENDING_PAYMENT")
@@ -344,7 +349,8 @@ public class OrderService {
         return new OrderResponse(d.getString("number"), d.getString("status"), iso(d.get("createdAt")),
                 iso(d.get("updatedAt")), items, number(d.get("subtotalCents")) / 100.0,
                 number(d.get("shippingCents")) / 100.0, number(d.get("totalCents")) / 100.0,
-                payment.getString("method"), address, history, tracking, d.getString("notes"));
+                payment.getString("method"), payment.getString("status"), payment.getString("paidWith"),
+                address, history, tracking, d.getString("notes"));
     }
 
     private static String newNumber() {

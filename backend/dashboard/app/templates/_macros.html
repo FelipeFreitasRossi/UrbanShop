@@ -29,3 +29,28 @@
 {%- endmacro %}
 
 {% macro csrf_input(csrf) -%}<input type="hidden" name="csrf_token" value="{{ csrf }}">{%- endmacro %}
+
+{# Gráfico de pizza com legenda acessível (nome, valor, % e barrinha da fatia) #}
+{% macro pie_card(title, subtitle, pie, empty_title, empty_text) -%}
+<section class="card">
+  <div class="card-head"><h2>{{ title }}</h2><span class="dim small">{{ subtitle }}</span></div>
+  {% if pie %}
+  <div class="pie" data-pie>
+    <div class="pie-chart">{{ pie.svg | safe }}</div>
+    <ul class="pie-legend">
+      {% for s in pie.legend %}
+      <li data-slice-ref="{{ pie.id }}-{{ loop.index0 }}" tabindex="0">
+        <span class="swatch" style="background:{{ s.color }}"></span>
+        <span class="name">{{ s.label }}</span>
+        <span class="val">{{ s.text }}</span>
+        <b class="pct">{{ s.share }}</b>
+        <span class="share"><i style="width:{{ s.share }};background:{{ s.color }}"></i></span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="empty"><b>{{ empty_title }}</b><span>{{ empty_text }}</span></div>
+  {% endif %}
+</section>
+{%- endmacro %}

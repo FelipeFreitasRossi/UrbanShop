@@ -1,5 +1,5 @@
 import { Link, usePathname } from 'expo-router';
-import { Heart, House, Shirt, ShoppingBag, User, type LucideIcon } from 'lucide-react-native';
+import { Heart, House, ShoppingBag, User } from 'lucide-react-native';
 import React, { useEffect } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -12,13 +12,15 @@ import { makeStyles, useColors } from '../../theme/ThemeProvider';
 import { fonts, layout } from '../../theme/tokens';
 import { isActivePath } from '../../utils/path';
 import { GlassBackground } from '../ui/GlassBackground';
+import { ProductsIcon } from '../ui/icons/ProductsIcon';
 import { UText } from '../ui/UText';
 
-type Tab = { label: string; href: string; icon: LucideIcon; target?: FlyTargetName };
+type TabIcon = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number; active?: boolean }>;
+type Tab = { label: string; href: string; icon: TabIcon; target?: FlyTargetName; custom?: boolean };
 
 const TABS: Tab[] = [
   { label: 'Início', href: '/', icon: House },
-  { label: 'Produtos', href: '/produtos', icon: Shirt },
+  { label: 'Produtos', href: '/produtos', icon: ProductsIcon, custom: true },
   { label: 'Favoritos', href: '/favoritos', icon: Heart, target: 'wishlist' },
   { label: 'Sacola', href: '/carrinho', icon: ShoppingBag, target: 'cart' },
   { label: 'Conta', href: '/perfil', icon: User },
@@ -93,7 +95,12 @@ function TabButton({ tab, active, badge }: { tab: Tab; active: boolean; badge: n
 
   const icon = (
     <View>
-      <Icon size={21} color={active ? colors.gold : colors.textMuted} strokeWidth={active ? 2 : 1.6} />
+      <Icon
+        size={21}
+        color={active ? colors.gold : colors.textMuted}
+        strokeWidth={active ? 2 : 1.6}
+        {...(tab.custom ? { active } : null)}
+      />
       {badge > 0 ? (
         <View style={styles.badge}>
           <UText style={styles.badgeText}>{badge > 9 ? '9+' : String(badge)}</UText>

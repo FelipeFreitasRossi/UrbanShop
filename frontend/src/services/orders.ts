@@ -50,6 +50,10 @@ export type Order = {
   shipping: number;
   total: number;
   paymentMethod: string;
+  /** PENDING ou CONFIRMED. */
+  paymentStatus?: string | null;
+  /** pix, credit_card... quando pago pelo Mercado Pago. */
+  paidWith?: string | null;
   address: {
     label?: string | null;
     zipCode: string;
@@ -88,6 +92,26 @@ export function listMyOrders() {
 
 export function getMyOrder(number: string) {
   return apiRequest<Order>(`/api/orders/${encodeURIComponent(number)}`);
+}
+
+export type PixPayment = { qrCode: string; qrCodeBase64: string | null; expiresAt: string; amount: number };
+
+/** Gera (ou reaproveita) o PIX do pedido no Mercado Pago. */
+export function startPix(number: string) {
+  return apiRequest<PixPayment>(`/api/orders/${encodeURIComponent(number)}/payment/pix`, { method: 'POST', timeoutMs: 20000 });
+}
+
+/** Link do Checkout Pro do Mercado Pago (cartão). */
+export function startCardCheckout(number: string) {
+  return apiRequest<{ url: string }>(`/api/orders/${encodeURIComponent(number)}/payment/checkout`, {
+    method: 'POST',
+    timeoutMs: 20000,
+  });
+}
+
+/** Pede ao servidor para conferir no Mercado Pago se o pedido já foi pago. */
+export function syncPayment(number: string) {
+  return apiRequest<Order>(`/api/orders/${encodeURIComponent(number)}/payment/sync`, { method: 'POST', timeoutMs: 20000 });
 }
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {

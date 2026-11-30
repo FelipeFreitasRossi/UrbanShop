@@ -221,4 +221,33 @@
     });
     syncAlertsButton();
   }
+
+  // ---------------------------------------------- pizza: destaca a fatia da legenda
+  $$('[data-pie]').forEach(function (pie) {
+    var clear = function () {
+      pie.classList.remove('focus');
+      $$('.on', pie).forEach(function (el) { el.classList.remove('on'); });
+    };
+    var focus = function (id) {
+      clear();
+      var slice = pie.querySelector('[data-slice="' + id + '"]');
+      var row = pie.querySelector('[data-slice-ref="' + id + '"]');
+      if (!slice || !row) return;
+      pie.classList.add('focus');
+      slice.classList.add('on');
+      row.classList.add('on');
+    };
+    $$('[data-slice-ref]', pie).forEach(function (row) {
+      var id = row.getAttribute('data-slice-ref');
+      row.addEventListener('mouseenter', function () { focus(id); });
+      row.addEventListener('focus', function () { focus(id); });
+      row.addEventListener('mouseleave', clear);
+      row.addEventListener('blur', clear);
+    });
+    $$('[data-slice]', pie).forEach(function (slice) {
+      var id = slice.getAttribute('data-slice');
+      slice.addEventListener('mouseenter', function () { focus(id); });
+      slice.addEventListener('mouseleave', clear);
+    });
+  });
 })();

@@ -24,17 +24,9 @@ import { HeartButton } from './HeartButton';
 type ProductCardProps = {
   product: QuickViewProduct;
   style?: StyleProp<ViewStyle>;
-  /** Posição na lista: cria o efeito escalonado (stagger) da entrada. */
   index?: number;
 };
 
-/**
- * Card de produto com:
- * - Product Reveal: uma cortina sobe revelando a foto, que desce de um leve zoom;
- * - troca para a segunda foto no hover (desktop);
- * - coração animado (curtir) e botão "+" de compra rápida — ambos exigem cadastro;
- * - toque no card abre o popup do produto.
- */
 export function ProductCard({ product, style, index = 0 }: ProductCardProps) {
   const colors = useColors();
   const styles = useStyles();
@@ -43,13 +35,11 @@ export function ProductCard({ product, style, index = 0 }: ProductCardProps) {
   const quickAdd = useQuickAdd();
   const reveal = useRevealProgress({ delay: (index % 4) * 110, duration: 1000 });
 
-  // Cartão pequeno: pede a foto em 700px (bem mais leve que a original).
   const [cover, alt] = product.images.map((url) => sized(url, 700));
   const sale = discountPercent(product.price, product.promotionalPrice);
   const soldOut = product.stock !== undefined && product.stock <= 0;
   const categoryLabel = getCategory(product.category)?.label ?? product.category;
 
-  // ---- Entrada (Product Reveal) ----
   const mediaHeight = useSharedValue(400);
   const curtain = useAnimatedStyle(() => ({
     transform: [{ translateY: -reveal.progress.value * (mediaHeight.value + 4) }],
@@ -65,7 +55,6 @@ export function ProductCard({ product, style, index = 0 }: ProductCardProps) {
     opacity: interpolate(reveal.progress.value, [0.6, 1], [0, 1], Extrapolation.CLAMP),
   }));
 
-  // ---- Hover ----
   const coverStyle = useAnimatedStyle(() => ({
     opacity: alt ? interpolate(hover.value, [0, 1], [1, 0]) : 1,
     transform: [{ scale: interpolate(hover.value, [0, 1], [1, 1.04]) }],

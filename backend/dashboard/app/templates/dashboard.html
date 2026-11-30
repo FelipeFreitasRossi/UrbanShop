@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import pie_card %}
 {% block title %}Visão geral{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -42,17 +43,7 @@
     {% endif %}
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Catálogo por categoria</h2><span class="dim small">produtos publicados</span></div>
-    {% if graphs.categories %}
-      <div class="chart">{{ graphs.categories | safe }}</div>
-      <details class="table-view"><summary>Ver em tabela</summary>
-        <table><tbody>{% for c in categories %}<tr><td>{{ c.label }}</td><td>{{ c.count }}</td></tr>{% endfor %}</tbody></table>
-      </details>
-    {% else %}
-      <div class="empty"><b>Nenhum produto publicado</b><span>Cadastre um produto ou adicione os exemplos em <a href="/produtos">Produtos</a>.</span></div>
-    {% endif %}
-  </section>
+  {{ pie_card('Catálogo por categoria', 'produtos publicados', pies.catalog, 'Nenhum produto publicado', 'Cadastre um produto ou adicione os exemplos em Produtos.') }}
 
   <section class="card">
     <div class="card-head"><h2>Membros do Urban Club por nível</h2><a class="small gold" href="/recompensas">Recompensas →</a></div>
@@ -62,6 +53,11 @@
       <div class="empty"><b>Nenhum membro ainda</b><span>Cada cliente cadastrado ganha um cartão Urban Club.</span></div>
     {% endif %}
   </section>
+</div>
+
+<div class="grid-2 spaced">
+  {{ pie_card('Faturamento por categoria', 'pedidos pagos', pies.revenue, 'Ainda não há vendas pagas', 'A divisão do faturamento aparece quando os primeiros pedidos forem pagos.') }}
+  {{ pie_card('Pedidos por situação', 'todos os pedidos', pies.status, 'Nenhum pedido ainda', 'Quando os clientes comprarem, você vê aqui quantos estão em cada etapa.') }}
 </div>
 
 <div class="grid-2 spaced">

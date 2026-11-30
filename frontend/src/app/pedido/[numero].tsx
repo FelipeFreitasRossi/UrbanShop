@@ -7,6 +7,7 @@ import { Container } from '../../components/layout/Container';
 import { Screen } from '../../components/layout/Screen';
 import { Section } from '../../components/layout/Section';
 import { OrderSuccess } from '../../components/orders/OrderSuccess';
+import { PaymentPanel } from '../../components/orders/PaymentPanel';
 import { OrderTimeline } from '../../components/orders/OrderTimeline';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -15,7 +16,7 @@ import { sized } from '../../config/media';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { Reveal } from '../../motion/Reveal';
 import { friendlyError } from '../../services/api';
-import { STATUS_LABEL, formatDateTime, getMyOrder, type Order } from '../../services/orders';
+import { STATUS_LABEL, formatDateTime, getMyOrder, syncPayment, type Order } from '../../services/orders';
 import { useAuth } from '../../state/auth';
 import { makeStyles, useColors } from '../../theme/ThemeProvider';
 import { radius, spacing } from '../../theme/tokens';
@@ -23,6 +24,8 @@ import { formatPrice } from '../../utils/format';
 import { storage } from '../../utils/storage';
 
 const REFRESH_MS = 20000;
+/** Enquanto o cliente paga, confere o Mercado Pago com mais frequência. */
+const PAYING_REFRESH_MS = 5000;
 
 /** Acompanhamento do pedido. Atualiza sozinho enquanto o pedido está em andamento. */
 export default function OrderPage() {
@@ -34,16 +37,30 @@ export default function OrderPage() {
 
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [success, setSuccess] = useState<'placed' | 'delivered' | null>(null);
+  const [success, setSuccess] = useState<'placed' | 'paid' | 'delivered' | null>(null);
+  const [paying, setPaying] = useState(false);
   const placedShown = useRef(false);
+  const lastStatus = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const data = await getMyOrder(String(numero));
+      // Pedido aguardando pagamento: o servidor confere no Mercado Pago antes de responder.
+      const pending = lastStatus.current === null || lastStatus.current === 'PENDING_PAYMENT';
+      const data = pending ? await syncPayment(String(numero)) : await getMyOrder(String(numero));
+      if (lastStatus.current === 'PENDING_PAYMENT' && data.status === 'PAID') setSuccess('paid');
+      lastStatus.current = data.status;
       setOrder(data);
       setError(null);
     } catch (e) {
-      setError(e);
+      // Sem Mercado Pago configurado ou instável: mostra o pedido mesmo assim.
+      try {
+        const data = await getMyOrder(String(numero));
+        lastStatus.current = data.status;
+        setOrder(data);
+        setError(null);
+      } catch (inner) {
+        setError(inner);
+      }
     }
   }, [numero]);
 
@@ -56,9 +73,10 @@ export default function OrderPage() {
   const finished = order?.status === 'DELIVERED' || order?.status === 'CANCELED';
   useEffect(() => {
     if (!user || !order || finished) return;
-    const timer = setInterval(load, REFRESH_MS);
+    const every = paying && order.status === 'PENDING_PAYMENT' ? PAYING_REFRESH_MS : REFRESH_MS;
+    const timer = setInterval(load, every);
     return () => clearInterval(timer);
-  }, [user, order, finished, load]);
+  }, [user, order, finished, load, paying]);
 
   // Efeito de sucesso: ao finalizar a compra e, uma única vez, quando o pedido é entregue.
   useEffect(() => {
@@ -141,7 +159,11 @@ export default function OrderPage() {
           </Reveal>
 
           <View style={[styles.layout, { flexDirection: isDesktop ? 'row' : 'column' }]}>
-            <Reveal delay={140} style={[styles.panel, isDesktop && { flex: 1 }]}>
+            <Reveal delay={140} style={[styles.side, isDesktop && { flex: 1 }]}>
+              {order.status === 'PENDING_PAYMENT' ? (
+                <PaymentPanel orderNumber={order.number} total={order.total} onPaymentStarted={() => setPaying(true)} />
+              ) : null}
+              <View style={styles.panel}>
               <UText variant="h3" style={styles.panelTitle}>
                 Situação
               </UText>
@@ -174,6 +196,7 @@ export default function OrderPage() {
                   Esta página se atualiza sozinha.
                 </UText>
               ) : null}
+              </View>
             </Reveal>
 
             <Reveal delay={200} style={[styles.side, isDesktop && { flex: 1 }]}>

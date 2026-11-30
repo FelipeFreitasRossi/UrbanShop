@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 import { setAuthToken, setUnauthorizedHandler } from '../services/api';
 import * as authApi from '../services/auth';
 import type { User } from '../services/auth';
@@ -90,6 +91,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const current = await authApi.me();
     setUser(current);
   }, []);
+
+  // Voltou para o app (ex.: depois de confirmar o e-mail no navegador): atualiza os dados.
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh().catch(() => undefined);
+    });
+    return () => sub.remove();
+  }, [status, refresh]);
 
   const value = useMemo(
     () => ({ status, user, login, logout, refresh }),

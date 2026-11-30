@@ -21,6 +21,35 @@ from . import charts
 from .catalog import BRT, CATEGORIES, TIERS, money_br
 from .db import ADDRESSES, LOYALTY_CARDS, NEWSLETTER, ORDERS, PRODUCTS, USERS, get_db
 
+# Cores validadas para daltonismo (modo escuro, fundo #121212). Cada categoria e cada
+# situação tem sempre a mesma cor, em todos os gráficos.
+CATEGORY_COLORS = {
+    "camisetas": "#338ced",
+    "moletons": "#e76624",
+    "shorts": "#9887ef",
+    "tenis": "#00a888",
+    "bones": "#d28e05",
+    "calcas": "#e24d8b",
+    "corta-vento": "#0aac23",
+}
+OTHER_COLOR = "#6b6b6b"
+STATUS_COLORS = {
+    "PENDING_PAYMENT": "#d28e05",
+    "PAID": "#338ced",
+    "PREPARING": "#e76624",
+    "SHIPPED": "#9887ef",
+    "DELIVERED": "#0aac23",
+    "CANCELED": "#e24d8b",
+}
+STATUS_NAMES = {
+    "PENDING_PAYMENT": "Aguardando pagamento",
+    "PAID": "Pagamento confirmado",
+    "PREPARING": "Em preparação",
+    "SHIPPED": "Saiu para entrega",
+    "DELIVERED": "Entregue",
+    "CANCELED": "Cancelado",
+}
+
 PAID_STATUSES = ["PAID", "PREPARING", "SHIPPED", "DELIVERED"]
 LOW_STOCK = 5
 
@@ -115,6 +144,25 @@ async def overview() -> dict:
         ]
     )).to_list(40)
 
+    revenue_by_category = await (await db[ORDERS].aggregate(
+        [
+            {"$match": {"status": {"$in": PAID_STATUSES}}},
+            {"$unwind": "$items"},
+            {"$addFields": {"pid": {"$convert": {"input": "$items.productId", "to": "objectId", "onError": None, "onNull": None}}}},
+            {"$lookup": {"from": PRODUCTS, "localField": "pid", "foreignField": "_id", "as": "product"}},
+            {
+                "$group": {
+                    "_id": {"$ifNull": [{"$first": "$product.category"}, "outros"]},
+                    "revenue": {"$sum": {"$multiply": ["$items.quantity", "$items.unitPriceCents"]}},
+                }
+            },
+        ]
+    )).to_list(20)
+
+    by_status = await (await db[ORDERS].aggregate(
+        [{"$group": {"_id": "$status", "count": {"$sum": 1}}}]
+    )).to_list(10)
+
     recent_customers = await latest_customers(5)
 
     # Série diária completa (dias sem venda = 0)
@@ -126,6 +174,8 @@ async def overview() -> dict:
     tier_counts = {row["_id"]: row["count"] for row in by_tier}
     signups_by_day = {row["_id"]: row["count"] for row in signups}
     signup_values = [signups_by_day.get(d.isoformat(), 0) for d in days]
+
+    pies = await run_in_threadpool(_render_pies, by_category, revenue_by_category, by_status)
 
     graphs = await run_in_threadpool(
         _render,
@@ -149,6 +199,7 @@ async def overview() -> dict:
             for row in by_category
         ],
         "graphs": graphs,
+        "pies": pies,
         "recent_customers": recent_customers,
     }
 
@@ -202,6 +253,50 @@ async def latest_customers(limit: int, skip: int = 0, query: dict | None = None)
             }
         )
     return rows
+
+
+def _slices(rows: list[dict], key: str, names: dict, colors: dict, value_key: str) -> list[dict]:
+    """Fatias na ordem fixa das cores (não por tamanho), para a cor seguir sempre a mesma categoria."""
+    values = {row["_id"]: row[value_key] for row in rows if row.get(value_key)}
+    total = sum(values.values())
+    slices = [
+        {"key": k, "label": names.get(k, k), "value": values[k], "color": colors[k]}
+        for k in colors
+        if values.get(k)
+    ]
+    other = sum(v for k, v in values.items() if k not in colors)
+    if other:
+        slices.append({"key": "outros", "label": "Outros", "value": other, "color": OTHER_COLOR})
+    for item in slices:
+        item["share"] = f"{item['value'] / total:.0%}" if total else "0%"
+    return slices
+
+
+def _pie(slices, fmt, center_value, center_label, chart_id) -> dict | None:
+    if not slices:
+        return None
+    return {
+        "svg": charts.donut(
+            [s["label"] for s in slices], [s["value"] for s in slices], [s["color"] for s in slices],
+            fmt, center_value, center_label, chart_id,
+        ),
+        "legend": [{**s, "text": fmt(s["value"])} for s in slices],
+        "id": chart_id,
+    }
+
+
+def _render_pies(by_category, revenue_by_category, by_status) -> dict:
+    catalog = _slices(by_category, "_id", CATEGORIES, CATEGORY_COLORS, "count")
+    revenue = _slices(revenue_by_category, "_id", CATEGORIES, CATEGORY_COLORS, "revenue")
+    statuses = _slices(by_status, "_id", STATUS_NAMES, STATUS_COLORS, "count")
+    total_catalog = sum(s["value"] for s in catalog)
+    total_revenue = sum(s["value"] for s in revenue)
+    total_orders = sum(s["value"] for s in statuses)
+    return {
+        "catalog": _pie(catalog, _int_fmt, _int_fmt(total_catalog), "produtos", "pcat"),
+        "revenue": _pie(revenue, lambda v: money_br(int(v)), _money_fmt(total_revenue), "faturado", "prev"),
+        "status": _pie(statuses, _int_fmt, _int_fmt(total_orders), "pedidos", "psta"),
+    }
 
 
 def _render(top, day_labels, day_values, by_category, tiers, signup_values) -> dict:

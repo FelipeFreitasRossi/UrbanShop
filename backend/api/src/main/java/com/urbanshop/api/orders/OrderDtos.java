@@ -92,6 +92,10 @@ public final class OrderDtos {
             double shipping,
             double total,
             String paymentMethod,
+            /** PENDING ou CONFIRMED. */
+            String paymentStatus,
+            /** pix, credit_card... (quando pago pelo Mercado Pago). */
+            String paidWith,
             AddressSnapshot address,
             List<StatusEvent> history,
             Tracking tracking,
