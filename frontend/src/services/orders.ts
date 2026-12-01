@@ -114,6 +114,26 @@ export function syncPayment(number: string) {
   return apiRequest<Order>(`/api/orders/${encodeURIComponent(number)}/payment/sync`, { method: 'POST', timeoutMs: 20000 });
 }
 
+export type PaymentConfig = { publicKey: string; testMode: boolean; maxInstallments: number };
+
+export function getPaymentConfig() {
+  return apiRequest<PaymentConfig>('/api/payments/config');
+}
+
+export type CardPaymentResult = { status: 'approved' | 'rejected' | 'in_process'; message: string; order: Order };
+
+/** Envia ao servidor só o TOKEN do cartão (nunca o número). */
+export function payWithCard(
+  number: string,
+  payload: { token: string; paymentMethodId: string; issuerId: string | null; installments: number; cpf: string; requestId: string },
+) {
+  return apiRequest<CardPaymentResult>(`/api/orders/${encodeURIComponent(number)}/payment/card`, {
+    method: 'POST',
+    body: payload,
+    timeoutMs: 30000,
+  });
+}
+
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   PENDING_PAYMENT: 'Aguardando pagamento',
   PAID: 'Pagamento confirmado',

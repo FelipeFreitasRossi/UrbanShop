@@ -1,4 +1,4 @@
-import { usePathname } from 'expo-router';
+import { useFocusEffect, usePathname } from 'expo-router';
 import Head from 'expo-router/head';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Dimensions, View } from 'react-native';
@@ -16,6 +16,7 @@ import { site } from '../../config/site';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { easeOutExpo } from '../../motion/easing';
 import { PageScrollProvider, usePageScroll, type PageScrollContextValue } from '../../motion/PageScroll';
+import { setActiveScroller, takeScrollTop } from '../../motion/scrollReset';
 import { BottomNav, useBottomNavHeight } from './BottomNav';
 import { Footer } from './Footer';
 import { Header, useHeaderHeight } from './Header';
@@ -104,6 +105,19 @@ export function Screen({
   const scrollToTop = useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
   }, [reduceMotion, scrollRef]);
+
+  // Trocou de aba pelo menu/barra: a página abre do começo (não onde tinha parado).
+  useFocusEffect(
+    useCallback(() => {
+      if (takeScrollTop(pathname)) {
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+        scrollY.set(0);
+      }
+      return setActiveScroller(pathname, (animated) =>
+        scrollRef.current?.scrollTo({ y: 0, animated: animated && !reduceMotion }),
+      );
+    }, [pathname, reduceMotion, scrollRef, scrollY]),
+  );
 
   const ctx = useMemo<PageScrollContextValue>(
     () => ({

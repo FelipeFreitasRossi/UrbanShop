@@ -21,7 +21,23 @@ export default function Root({ children }: PropsWithChildren) {
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: globalCss }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {/* Pré-carregamento em HTML puro: aparece na hora, antes do JavaScript.
+            Evita a "tela preta" enquanto o app baixa; o app remove este bloco ao abrir. */}
+        <div id="us-boot" role="progressbar" aria-label="Carregando UrbanShop">
+          <div className="us-boot-track">
+            <div className="us-boot-line" />
+          </div>
+          <p className="us-boot-hint">Carregando a loja…</p>
+          <p className="us-boot-slow">Primeira abertura pode levar alguns segundos.</p>
+        </div>
+        <noscript>
+          <p style={{ color: '#F4F3EF', textAlign: 'center', padding: 40, fontFamily: 'sans-serif' }}>
+            Ative o JavaScript do navegador para usar a UrbanShop.
+          </p>
+        </noscript>
+        {children}
+      </body>
     </html>
   );
 }
@@ -40,4 +56,13 @@ a { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }
+#us-boot { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #000; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; overflow: hidden; }
+.us-boot-track { position: relative; width: 180px; height: 1.5px; margin-top: 96px; background: rgba(255,255,255,.08); overflow: hidden; border-radius: 2px; }
+.us-boot-line { position: absolute; top: 0; bottom: 0; left: -60px; width: 60px; background: linear-gradient(90deg, transparent, #C8A75E, rgba(255,236,190,.9)); animation: us-boot-run 1.3s ease-in-out infinite; }
+.us-boot-hint { margin: 16px 0 0; color: rgba(244,243,239,.55); font-size: 12px; letter-spacing: 1px; }
+.us-boot-slow { margin: 6px 0 0; color: rgba(244,243,239,.35); font-size: 11px; opacity: 0; animation: us-boot-show .6s ease 6s forwards; }
+@keyframes us-boot-run { to { transform: translateX(240px); } }
+@keyframes us-boot-show { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .us-boot-line { animation: none; left: 0; width: 70%; } }
 `;

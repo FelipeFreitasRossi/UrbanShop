@@ -161,7 +161,16 @@ export default function OrderPage() {
           <View style={[styles.layout, { flexDirection: isDesktop ? 'row' : 'column' }]}>
             <Reveal delay={140} style={[styles.side, isDesktop && { flex: 1 }]}>
               {order.status === 'PENDING_PAYMENT' ? (
-                <PaymentPanel orderNumber={order.number} total={order.total} onPaymentStarted={() => setPaying(true)} />
+                <PaymentPanel
+                  orderNumber={order.number}
+                  total={order.total}
+                  onPaymentStarted={() => setPaying(true)}
+                  onPaid={(paid) => {
+                    lastStatus.current = paid.status;
+                    setOrder(paid);
+                    setSuccess('paid');
+                  }}
+                />
               ) : null}
               <View style={styles.panel}>
               <UText variant="h3" style={styles.panelTitle}>

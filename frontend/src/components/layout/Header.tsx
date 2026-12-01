@@ -29,6 +29,7 @@ import { IconButton } from '../ui/IconButton';
 import { GUEST_BANNER_HEIGHT, GuestBanner, useGuestBannerVisible } from './GuestBanner';
 import { MobileMenu } from './MobileMenu';
 import { makeStyles, useColors, useTheme } from '../../theme/ThemeProvider';
+import { requestScrollTop } from '../../motion/scrollReset';
 
 /** Largura mínima para exibir todos os links do menu no header. */
 const FULL_NAV_MIN_WIDTH = 1200;
@@ -225,7 +226,7 @@ function NavLink({ item, active, compact }: { item: NavItem; active: boolean; co
   }));
 
   return (
-    <Link href={item.href} asChild>
+    <Link href={item.href} asChild onPress={() => requestScrollTop(item.href)}>
       <Pressable
         accessibilityRole="link"
         accessibilityState={{ selected: active }}

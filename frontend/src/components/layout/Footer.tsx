@@ -14,6 +14,7 @@ import { Logo } from '../brand/Logo';
 import { UText } from '../ui/UText';
 import { Container } from './Container';
 import { makeStyles, useColors } from '../../theme/ThemeProvider';
+import { requestScrollTop } from '../../motion/scrollReset';
 
 type FooterLink = { label: string; href?: string; external?: string };
 
@@ -147,7 +148,7 @@ function FooterAnchor({ link }: { link: FooterLink }) {
   }
 
   return (
-    <Link href={link.href ?? '/'} asChild>
+    <Link href={link.href ?? '/'} asChild onPress={() => requestScrollTop(link.href ?? '/')}>
       <Pressable accessibilityRole="link" {...handlers} style={styles.linkHit}>
         {text}
       </Pressable>

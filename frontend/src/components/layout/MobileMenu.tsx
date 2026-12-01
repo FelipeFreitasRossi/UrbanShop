@@ -30,6 +30,7 @@ import { UText } from '../ui/UText';
 import { useAuth } from '../../state/auth';
 import { isActivePath } from '../../utils/path';
 import { makeStyles, useColors } from '../../theme/ThemeProvider';
+import { requestScrollTop } from '../../motion/scrollReset';
 
 type MobileMenuProps = { visible: boolean; onClose: () => void };
 
@@ -132,7 +133,7 @@ export function MobileMenu({ visible, onClose }: MobileMenuProps) {
             const Icon = l.icon;
             const active = isActivePath(pathname, l.href);
             return (
-              <Link key={l.href} href={l.href} asChild>
+              <Link key={l.href} href={l.href} asChild onPress={() => requestScrollTop(l.href)}>
                 <Pressable
                   accessibilityRole="link"
                   accessibilityState={{ selected: active }}
@@ -180,7 +181,7 @@ function MenuRow({
 
   return (
     <Animated.View style={style}>
-      <Link href={href} asChild>
+      <Link href={href} asChild onPress={() => requestScrollTop(href)}>
         <Pressable accessibilityRole="link" accessibilityState={{ selected: active }} style={styles.row}>
           <UText
             style={[

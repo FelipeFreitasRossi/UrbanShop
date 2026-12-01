@@ -3,6 +3,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { fonts } from '../../theme/tokens';
 import { makeStyles } from '../../theme/ThemeProvider';
+import { requestScrollTop } from '../../motion/scrollReset';
 
 type LogoProps = {
   size?: number;
@@ -43,7 +44,7 @@ export function Logo({ size = 22, linkHome = false }: LogoProps) {
   if (!linkHome) return mark;
 
   return (
-    <Link href="/" asChild>
+    <Link href="/" asChild onPress={() => requestScrollTop('/')}>
       <Pressable accessibilityRole="link" accessibilityLabel="UrbanShop — página inicial" hitSlop={8}>
         {mark}
       </Pressable>

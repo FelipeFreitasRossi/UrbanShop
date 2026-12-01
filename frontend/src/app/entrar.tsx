@@ -5,7 +5,7 @@ import { AuthLayout } from '../components/forms/AuthLayout';
 import { TextField } from '../components/forms/TextField';
 import { Button } from '../components/ui/Button';
 import { UText } from '../components/ui/UText';
-import { ApiError, friendlyError } from '../services/api';
+import { ApiError, friendlyError, API_URL } from '../services/api';
 import { resendVerification } from '../services/auth';
 import { useAuth } from '../state/auth';
 import { makeStyles, useColors } from '../theme/ThemeProvider';
@@ -56,7 +56,7 @@ export default function LoginPage() {
         // Mensagem genérica de propósito: não revela se o e-mail existe.
         setErrors({ form: 'E-mail ou senha incorretos.' });
       } else if (e instanceof ApiError && e.code === 'NOT_CONFIGURED') {
-        setErrors({ form: 'O login estará disponível assim que o servidor da loja for ativado.' });
+        setErrors({ form: API_URL ? e.message : 'O login estará disponível assim que o servidor da loja for ativado.' });
       } else {
         setErrors({ form: friendlyError(e) });
       }

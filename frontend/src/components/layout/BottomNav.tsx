@@ -14,6 +14,7 @@ import { isActivePath } from '../../utils/path';
 import { GlassBackground } from '../ui/GlassBackground';
 import { ProductsIcon } from '../ui/icons/ProductsIcon';
 import { UText } from '../ui/UText';
+import { requestScrollTop } from '../../motion/scrollReset';
 
 type TabIcon = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number; active?: boolean }>;
 type Tab = { label: string; href: string; icon: TabIcon; target?: FlyTargetName; custom?: boolean };
@@ -110,7 +111,7 @@ function TabButton({ tab, active, badge }: { tab: Tab; active: boolean; badge: n
   );
 
   return (
-    <Link href={tab.href} asChild>
+    <Link href={tab.href} asChild onPress={() => requestScrollTop(tab.href)}>
       <Pressable
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}

@@ -1,11 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
-import * as WebBrowser from 'expo-web-browser';
 import { Check, CreditCard, QrCode, ShieldCheck } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { friendlyError } from '../../services/api';
-import { startCardCheckout, startPix, type PixPayment } from '../../services/orders';
+import { startPix, type Order, type PixPayment } from '../../services/orders';
+import { CardForm } from './CardForm';
 import { makeStyles, useColors } from '../../theme/ThemeProvider';
 import { radius, spacing } from '../../theme/tokens';
 import { formatPrice } from '../../utils/format';
@@ -17,12 +17,14 @@ type Props = {
   total: number;
   /** Chamado quando o cliente começa a pagar: a página passa a conferir o pagamento com frequência. */
   onPaymentStarted: () => void;
+  /** Cartão aprovado na hora: a página mostra a animação de pagamento aprovado. */
+  onPaid: (order: Order) => void;
 };
 
 type Method = 'pix' | 'card';
 
 /** Pagamento pelo Mercado Pago: PIX (QR Code / copia e cola) ou cartão (Checkout Pro). */
-export function PaymentPanel({ orderNumber, total, onPaymentStarted }: Props) {
+export function PaymentPanel({ orderNumber, total, onPaymentStarted, onPaid }: Props) {
   const styles = useStyles();
   const colors = useColors();
   const [method, setMethod] = useState<Method>('pix');
@@ -45,25 +47,17 @@ export function PaymentPanel({ orderNumber, total, onPaymentStarted }: Props) {
     }
   }
 
-  async function payWithCard() {
-    setBusy(true);
-    setError(null);
-    try {
-      const { url } = await startCardCheckout(orderNumber);
-      onPaymentStarted();
-      await WebBrowser.openBrowserAsync(url);
-    } catch (e) {
-      setError(friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function copyCode() {
     if (!pix) return;
-    await Clipboard.setStringAsync(pix.qrCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    try {
+      await Clipboard.setStringAsync(pix.qrCode);
+      setCopied(true);
+      setError(null);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Navegador sem permissão (ex.: site em http durante o desenvolvimento).
+      setError('Não deu para copiar automaticamente. Toque e segure no código para copiar.');
+    }
   }
 
   const expired = pix !== null && remaining <= 0;
@@ -96,8 +90,22 @@ export function PaymentPanel({ orderNumber, total, onPaymentStarted }: Props) {
               </View>
             ) : null}
             <UText variant="small" align="center">
-              Abra o app do seu banco, escolha PIX e escaneie o QR Code ou use o código copia e cola.
+              Abra o app do seu banco, escolha <UText variant="small" color={colors.text}>PIX copia e cola</UText> e
+              cole o código abaixo (ou escaneie o QR Code).
             </UText>
+            <Pressable
+              onPress={copyCode}
+              style={styles.codeBox}
+              accessibilityRole="button"
+              accessibilityLabel="Copiar código PIX"
+            >
+              <UText variant="caption" color={colors.textDim}>
+                Código PIX copia e cola
+              </UText>
+              <UText variant="small" color={colors.text} numberOfLines={3} selectable style={styles.code}>
+                {pix.qrCode}
+              </UText>
+            </Pressable>
             <Button
               label={copied ? 'Código copiado!' : 'Copiar código PIX'}
               variant={copied ? 'outline' : 'gold'}
@@ -105,7 +113,7 @@ export function PaymentPanel({ orderNumber, total, onPaymentStarted }: Props) {
               onPress={copyCode}
             />
             <UText variant="caption" align="center">
-              Válido por {formatRemaining(remaining)} · a confirmação aparece aqui sozinha
+              Válido por {formatRemaining(remaining)} · depois de pagar, a confirmação aparece aqui sozinha
             </UText>
           </View>
         ) : (
@@ -119,12 +127,7 @@ export function PaymentPanel({ orderNumber, total, onPaymentStarted }: Props) {
           </View>
         )
       ) : (
-        <View style={styles.body}>
-          <UText variant="small">
-            Você paga no ambiente seguro do Mercado Pago, em até 6x. Depois é só voltar para o app.
-          </UText>
-          <Button label="Pagar com cartão" variant="gold" fullWidth loading={busy} onPress={payWithCard} />
-        </View>
+        <CardForm orderNumber={orderNumber} total={total} onPaid={onPaid} onPending={onPaymentStarted} />
       )}
 
       {error ? (
@@ -135,7 +138,7 @@ export function PaymentPanel({ orderNumber, total, onPaymentStarted }: Props) {
 
       <View style={styles.secure}>
         <ShieldCheck size={14} color={colors.textDim} strokeWidth={1.6} />
-        <UText variant="caption">Pagamento processado pelo Mercado Pago. A UrbanShop não vê os dados do seu cartão.</UText>
+        <UText variant="caption">Pagamento processado com segurança pelo Mercado Pago.</UText>
       </View>
     </View>
   );
@@ -214,5 +217,16 @@ const useStyles = makeStyles((colors) => ({
   pix: { gap: spacing.md, alignItems: 'center' },
   qrBox: { padding: spacing.sm, borderRadius: radius.md, backgroundColor: '#FFFFFF' },
   qr: { width: 208, height: 208 },
+  codeBox: {
+    width: '100%',
+    gap: 4,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.goldLine,
+    backgroundColor: colors.black,
+  },
+  code: { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }), fontSize: 12 },
   secure: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
 }));

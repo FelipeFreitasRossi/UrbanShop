@@ -26,6 +26,7 @@ import { FavoritesProvider } from '../state/favorites';
 import { QuickAddProvider } from '../state/quickAdd';
 import { QuickViewProvider } from '../state/quickView';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
+import { showConsoleWarning } from '../utils/consoleWarning';
 
 // Mantém a splash nativa (preta) até a tela de carregamento animada assumir.
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -77,12 +78,23 @@ function AppShell() {
     if (fontError) console.warn('[UrbanShop] Falha ao carregar fontes:', fontError);
   }, [fontError]);
 
+  // Rede lenta: depois de 6 s a loja abre mesmo sem as fontes da marca (nunca fica presa no carregamento).
+  const [fontTimeout, setFontTimeout] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFontTimeout(true), 6000);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    showConsoleWarning();
+  }, []);
+
   const finishSplash = useCallback(() => setShowSplash(false), []);
 
   // As páginas só são desenhadas depois das fontes. Se fossem desenhadas antes,
   // o celular mediria cada texto com a fonte do sistema e, ao trocar para a
   // fonte da marca (mais larga), cortaria as últimas letras ("Cont", "Sacol").
-  const fontsReady = fontsLoaded || !!fontError;
+  const fontsReady = fontsLoaded || !!fontError || fontTimeout;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.black }}>

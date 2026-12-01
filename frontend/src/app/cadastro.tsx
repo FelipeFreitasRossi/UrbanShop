@@ -8,7 +8,7 @@ import { TextField } from '../components/forms/TextField';
 import { Button } from '../components/ui/Button';
 import { UText } from '../components/ui/UText';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { ApiError, friendlyError } from '../services/api';
+import { ApiError, friendlyError, API_URL } from '../services/api';
 import { register } from '../services/auth';
 import { lookupCep } from '../services/viacep';
 import { makeStyles, useColors } from '../theme/ThemeProvider';
@@ -238,7 +238,7 @@ export default function SignUpPage() {
         const firstStep = Math.min(...Object.keys(fe).map((k) => FIELD_STEP[k as keyof Form] ?? 2));
         setStep(firstStep);
       } else if (err instanceof ApiError && err.code === 'NOT_CONFIGURED') {
-        setErrors({ form: 'O cadastro estará disponível assim que o servidor da loja for ativado.' });
+        setErrors({ form: API_URL ? e.message : 'O cadastro estará disponível assim que o servidor da loja for ativado.' });
       } else {
         setErrors({ form: friendlyError(err) });
       }
