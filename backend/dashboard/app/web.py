@@ -21,6 +21,20 @@ templates.env.globals.update(
     REWARD_TYPES=REWARD_TYPES,
     TIERS=TIERS,
 )
+_STATIC = Path(__file__).parent / "static"
+
+
+def asset(name: str) -> str:
+    """URL do arquivo estático com a data de modificação: o navegador sempre baixa a versão nova
+    (evita o visual "quebrado" por CSS antigo guardado em cache)."""
+    try:
+        version = int((_STATIC / name).stat().st_mtime)
+    except OSError:
+        version = 0
+    return f"/static/{name}?v={version}"
+
+
+templates.env.globals["asset"] = asset
 templates.env.filters["money"] = money_br
 templates.env.filters["money_input"] = format_money
 

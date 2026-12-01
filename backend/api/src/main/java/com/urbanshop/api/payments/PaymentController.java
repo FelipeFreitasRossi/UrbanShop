@@ -8,13 +8,17 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.urbanshop.api.config.AppProperties;
 import com.urbanshop.api.orders.OrderDtos.OrderResponse;
+import com.urbanshop.api.payments.PaymentService.CardRequest;
+import com.urbanshop.api.payments.PaymentService.CardResult;
 import com.urbanshop.api.payments.PaymentService.CheckoutResponse;
+import com.urbanshop.api.payments.PaymentService.PaymentConfig;
 import com.urbanshop.api.payments.PaymentService.PixResponse;
 
 /**
@@ -38,6 +42,17 @@ public class PaymentController {
     @PostMapping("/api/orders/{number}/payment/pix")
     public PixResponse pix(@AuthenticationPrincipal Jwt jwt, @PathVariable String number) {
         return payments.startPix(jwt.getSubject(), number);
+    }
+
+    @GetMapping("/api/payments/config")
+    public PaymentConfig config() {
+        return payments.config();
+    }
+
+    /** Cartão digitado dentro do app: recebe só o token (o número do cartão vai direto ao Mercado Pago). */
+    @PostMapping("/api/orders/{number}/payment/card")
+    public CardResult card(@AuthenticationPrincipal Jwt jwt, @PathVariable String number, @RequestBody CardRequest request) {
+        return payments.payCard(jwt.getSubject(), number, request);
     }
 
     @PostMapping("/api/orders/{number}/payment/checkout")

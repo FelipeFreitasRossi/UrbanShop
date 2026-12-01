@@ -63,6 +63,18 @@ public class PaymentService {
     public record CheckoutResponse(String url) {
     }
 
+    /** Dados do pagamento com cartão. O app nunca envia o número do cartão: só o token criado no Mercado Pago. */
+    public record CardRequest(String token, String paymentMethodId, String issuerId, int installments, String cpf,
+            String requestId) {
+    }
+
+    /** approved | rejected | in_process, com uma mensagem pronta para mostrar ao cliente. */
+    public record CardResult(String status, String message, OrderResponse order) {
+    }
+
+    public record PaymentConfig(String publicKey, boolean testMode, int maxInstallments) {
+    }
+
     private final MongoTemplate mongo;
     private final MercadoPagoClient mercadoPago;
     private final OrderService orders;
@@ -70,9 +82,12 @@ public class PaymentService {
     private final String apiUrl;
     private final String frontendUrl;
     private final String webhookSecret;
+    private final String publicKey;
+    private static final int MAX_INSTALLMENTS = 6;
 
     public PaymentService(MongoTemplate mongo, MercadoPagoClient mercadoPago, OrderService orders, MailService mail,
-            AppProperties properties, @Value("${app.mercadopago.webhook-secret:}") String webhookSecret) {
+            AppProperties properties, @Value("${app.mercadopago.webhook-secret:}") String webhookSecret,
+            @Value("${app.mercadopago.public-key:}") String publicKey) {
         this.mongo = mongo;
         this.mercadoPago = mercadoPago;
         this.orders = orders;
@@ -80,6 +95,90 @@ public class PaymentService {
         this.apiUrl = trimSlash(properties.apiUrl());
         this.frontendUrl = trimSlash(properties.frontendUrl());
         this.webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
+        this.publicKey = MercadoPagoClient.normalize(publicKey);
+    }
+
+    /** A Public Key é pública por definição: serve para o app criar o token do cartão direto no Mercado Pago. */
+    public PaymentConfig config() {
+        return new PaymentConfig(publicKey, mercadoPago.testMode(), MAX_INSTALLMENTS);
+    }
+
+    // ------------------------------------------------------------------ Cartão dentro do app (Checkout Transparente)
+
+    public CardResult payCard(String userId, String number, CardRequest request) {
+        Document order = payableOrder(userId, number);
+        if (publicKey.isBlank()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Pagamento com cartão ainda não configurado pela loja.");
+        }
+        String token = request.token() == null ? "" : request.token().trim();
+        String method = request.paymentMethodId() == null ? "" : request.paymentMethodId().trim();
+        String issuer = request.issuerId() == null ? "" : request.issuerId().trim();
+        String cpf = request.cpf() == null ? "" : request.cpf().replaceAll("\\D", "");
+        if (!token.matches("[A-Za-z0-9]{16,64}") || !method.matches("[a-z_]{2,30}")
+                || (!issuer.isEmpty() && !issuer.matches("[0-9]{1,12}"))) {
+            throw ApiException.badRequest("Dados do cartão inválidos. Confira e tente de novo.");
+        }
+        if (request.installments() < 1 || request.installments() > MAX_INSTALLMENTS) {
+            throw ApiException.badRequest("Escolha de 1 a " + MAX_INSTALLMENTS + " parcelas.");
+        }
+        if (!com.urbanshop.api.common.validation.BrazilianDocuments.isValidCpf(cpf)) {
+            throw ApiException.badRequest("CPF do titular do cartão inválido.");
+        }
+
+        long total = cents(order.get("totalCents"));
+        Document customer = sub(order, "customer");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("transaction_amount", reais(total));
+        body.put("token", token);
+        body.put("description", "Pedido " + number + " · UrbanShop");
+        body.put("installments", request.installments());
+        body.put("payment_method_id", method);
+        if (!issuer.isEmpty()) {
+            body.put("issuer_id", Long.parseLong(issuer));
+        }
+        body.put("external_reference", number);
+        body.put("statement_descriptor", "URBANSHOP");
+        body.put("binary_mode", true); // resposta imediata: aprovado ou recusado
+        body.put("payer", Map.of(
+                "email", customer.getString("email"),
+                "identification", Map.of("type", "CPF", "number", cpf)));
+        notificationUrl().ifPresent(url -> body.put("notification_url", url));
+
+        String attempt = request.requestId() != null && request.requestId().matches("[A-Za-z0-9-]{8,64}")
+                ? request.requestId() : UUID.randomUUID().toString();
+        Map<String, Object> payment = mercadoPago.createPayment(body, number + "-card-" + attempt);
+        String status = str(payment.get("status"));
+
+        if ("approved".equals(status)) {
+            tryApprove(findMine(userId, number), payment);
+            return new CardResult("approved", "Pagamento aprovado!", orders.get(userId, number));
+        }
+        if ("in_process".equals(status) || "pending".equals(status)) {
+            return new CardResult("in_process",
+                    "Pagamento em análise pelo emissor do cartão. Avisaremos assim que for aprovado.",
+                    orders.get(userId, number));
+        }
+        return new CardResult("rejected", rejectionMessage(str(payment.get("status_detail"))), orders.get(userId, number));
+    }
+
+    private static String rejectionMessage(String detail) {
+        if (detail == null) {
+            return "Pagamento recusado. Tente outro cartão ou pague com PIX.";
+        }
+        return switch (detail) {
+            case "cc_rejected_bad_filled_card_number" -> "Confira o número do cartão.";
+            case "cc_rejected_bad_filled_date" -> "Confira a validade do cartão.";
+            case "cc_rejected_bad_filled_security_code" -> "Confira o código de segurança (CVV).";
+            case "cc_rejected_bad_filled_other" -> "Confira os dados do cartão.";
+            case "cc_rejected_insufficient_amount" -> "Limite insuficiente. Tente outro cartão ou pague com PIX.";
+            case "cc_rejected_call_for_authorize" -> "O banco pediu autorização. Ligue para o emissor do cartão e tente de novo.";
+            case "cc_rejected_card_disabled" -> "Cartão desativado. Fale com o banco ou use outro cartão.";
+            case "cc_rejected_duplicated_payment" -> "Já existe um pagamento igual. Aguarde alguns minutos antes de tentar de novo.";
+            case "cc_rejected_max_attempts" -> "Limite de tentativas atingido. Use outro cartão ou PIX.";
+            case "cc_rejected_high_risk", "cc_rejected_blacklist" -> "Pagamento recusado por segurança. Use outro cartão ou PIX.";
+            case "cc_rejected_invalid_installments" -> "Esse cartão não aceita essa quantidade de parcelas.";
+            default -> "Pagamento recusado. Tente outro cartão ou pague com PIX.";
+        };
     }
 
     // ------------------------------------------------------------------ PIX

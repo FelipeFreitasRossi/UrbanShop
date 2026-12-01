@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}Painel{% endblock %} · UrbanShop</title>
-  <link rel="stylesheet" href="/static/admin.css">
-  <script src="/static/admin.js" defer></script>
+  <link rel="stylesheet" href="{{ asset('admin.css') }}">
+  <script src="{{ asset('admin.js') }}" defer></script>
 </head>
 <body>
 {% if admin %}

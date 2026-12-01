@@ -13,5 +13,9 @@ router = APIRouter()
 
 @router.get("/")
 async def dashboard(request: Request, admin: dict = Depends(current_admin)):
-    data = await overview()
+    try:
+        period = int(request.query_params.get("periodo", "30"))
+    except ValueError:
+        period = 30
+    data = await overview(period)
     return render(request, "dashboard.html", admin, low_stock_limit=LOW_STOCK, **data)

@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from starlette.concurrency import run_in_threadpool
-
 from . import charts
 from .catalog import BRT, CATEGORIES, TIERS, money_br
 from .db import ADDRESSES, LOYALTY_CARDS, NEWSLETTER, ORDERS, PRODUCTS, USERS, get_db
@@ -65,88 +63,168 @@ def _money_fmt(v: float) -> str:
     return f"R$ {reais:.0f}"
 
 
-async def overview() -> dict:
-    db = get_db()
-    since = datetime.now(BRT) - timedelta(days=30)
-    published = {"status": "PUBLISHED"}
+PERIODS = {7: "7 dias", 30: "30 dias", 90: "90 dias"}
+WEEKDAYS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
+MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+          "outubro", "novembro", "dezembro"]
 
-    kpis = {
+
+def _delta(current: float, previous: float) -> dict | None:
+    """Variação contra o período anterior. None quando não há base de comparação."""
+    if not previous:
+        return None
+    pct = (current - previous) / previous * 100
+    return {"pct": f"{abs(pct):.0f}%", "up": pct >= 0, "flat": abs(pct) < 0.5}
+
+
+def _ago(moment: datetime, now: datetime) -> str:
+    minutes = int((now - moment).total_seconds() // 60)
+    if minutes < 60:
+        return f"há {max(minutes, 1)} min"
+    hours = minutes // 60
+    if hours < 24:
+        return f"há {hours} h"
+    days = hours // 24
+    return "há 1 dia" if days == 1 else f"há {days} dias"
+
+
+def _series(rows: list[dict], days: list, key: str) -> list[float]:
+    by_day = {row["_id"]: row.get(key, 0) for row in rows}
+    return [by_day.get(d.isoformat(), 0) for d in days]
+
+
+async def _daily(collection, match: dict, value: dict | None = None) -> list[dict]:
+    group: dict = {
+        "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$createdAt", "timezone": "-03:00"}},
+        "count": {"$sum": 1},
+    }
+    if value:
+        group["value"] = value
+    return await (await collection.aggregate([{"$match": match}, {"$group": group}])).to_list(400)
+
+
+async def overview(period: int = 30) -> dict:
+    db = get_db()
+    period = period if period in PERIODS else 30
+    now = datetime.now(BRT)
+    start = (now - timedelta(days=period - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    prev_start = start - timedelta(days=period)
+    days = [(start + timedelta(days=i)).date() for i in range(period)]
+    published = {"status": "PUBLISHED"}
+    paid = {"status": {"$in": PAID_STATUSES}}
+    in_period = {"createdAt": {"$gte": start}}
+    in_previous = {"createdAt": {"$gte": prev_start, "$lt": start}}
+
+    # ---------------- vendas (período atual x anterior)
+    async def totals(window: dict) -> tuple[int, int]:
+        rows = await (await db[ORDERS].aggregate(
+            [{"$match": {**paid, **window}}, {"$group": {"_id": None, "n": {"$sum": 1}, "v": {"$sum": "$totalCents"}}}]
+        )).to_list(1)
+        return (rows[0]["n"], rows[0]["v"]) if rows else (0, 0)
+
+    orders_now, revenue_now = await totals(in_period)
+    orders_prev, revenue_prev = await totals(in_previous)
+    ticket_now = revenue_now // orders_now if orders_now else 0
+    ticket_prev = revenue_prev // orders_prev if orders_prev else 0
+    customers_now = await db[USERS].count_documents(in_period)
+    customers_prev = await db[USERS].count_documents(in_previous)
+
+    sales_daily = await _daily(db[ORDERS], {**paid, **in_period}, {"$sum": "$totalCents"})
+    signup_daily = await _daily(db[USERS], in_period)
+    revenue_series = _series(sales_daily, days, "value")
+    orders_series = _series(sales_daily, days, "count")
+    signup_series = _series(signup_daily, days, "count")
+    ticket_series = [r / o if o else 0 for r, o in zip(revenue_series, orders_series)]
+
+    hero = [
+        {"label": "Faturamento", "value": money_br(revenue_now), "delta": _delta(revenue_now, revenue_prev),
+         "spark": charts.sparkline(revenue_series), "href": "/vendas?status=todos"},
+        {"label": "Pedidos pagos", "value": _int_fmt(orders_now), "delta": _delta(orders_now, orders_prev),
+         "spark": charts.sparkline(orders_series), "href": "/vendas?status=todos"},
+        {"label": "Ticket médio", "value": money_br(ticket_now), "delta": _delta(ticket_now, ticket_prev),
+         "spark": charts.sparkline(ticket_series), "href": None},
+        {"label": "Novos clientes", "value": _int_fmt(customers_now), "delta": _delta(customers_now, customers_prev),
+         "spark": charts.sparkline(signup_series), "href": "/clientes"},
+    ]
+
+    # ---------------- saúde da loja (agora)
+    health = {
         "published": await db[PRODUCTS].count_documents(published),
         "featured": await db[PRODUCTS].count_documents({**published, "featured": True}),
         "on_sale": await db[PRODUCTS].count_documents({**published, "onSale": True}),
         "low_stock": await db[PRODUCTS].count_documents({**published, "stock": {"$lte": LOW_STOCK}}),
         "customers": await db[USERS].count_documents({}),
         "customers_verified": await db[USERS].count_documents({"emailVerified": True}),
-        "customers_30d": await db[USERS].count_documents({"createdAt": {"$gte": since}}),
         "members": await db[LOYALTY_CARDS].count_documents({}),
         "newsletter": await db[NEWSLETTER].count_documents({}),
-        "orders_todo": await db[ORDERS].count_documents({"status": {"$in": ["PENDING_PAYMENT", "PAID", "PREPARING"]}}),
     }
 
-    paid_recent = {"status": {"$in": PAID_STATUSES}, "createdAt": {"$gte": since}}
-    totals = await (await db[ORDERS].aggregate(
-        [{"$match": paid_recent}, {"$group": {"_id": None, "orders": {"$sum": 1}, "revenue": {"$sum": "$totalCents"}}}]
-    )).to_list(1)
-    kpis["orders_30d"] = totals[0]["orders"] if totals else 0
-    kpis["revenue_30d"] = money_br(totals[0]["revenue"]) if totals else money_br(0)
+    # ---------------- precisa de atenção
+    open_orders = await db[ORDERS].find(
+        {"status": {"$in": ["PAID", "PREPARING", "PENDING_PAYMENT"]}},
+        {"number": 1, "status": 1, "totalCents": 1, "createdAt": 1, "customer.name": 1, "seenByStore": 1},
+    ).sort("createdAt", 1).limit(40).to_list(40)
+    action_order = {"PAID": 0, "PREPARING": 1, "PENDING_PAYMENT": 2}
+    open_orders.sort(key=lambda o: action_order.get(o["status"], 9))
+    todo = {
+        "prepare": sum(1 for o in open_orders if o["status"] == "PAID"),
+        "ship": sum(1 for o in open_orders if o["status"] == "PREPARING"),
+        "waiting": sum(1 for o in open_orders if o["status"] == "PENDING_PAYMENT"),
+    }
+    attention = [
+        {
+            "number": o["number"],
+            "status": o["status"],
+            "status_label": STATUS_NAMES.get(o["status"], o["status"]),
+            "action": {"PAID": "Preparar", "PREPARING": "Enviar", "PENDING_PAYMENT": "Aguardando cliente"}[o["status"]],
+            "customer": (o.get("customer") or {}).get("name", ""),
+            "total": money_br(o.get("totalCents")),
+            "ago": _ago(o["createdAt"], now) if o.get("createdAt") else "",
+            "new": not o.get("seenByStore", True),
+        }
+        for o in open_orders[:4]
+    ]
+    low_stock = await db[PRODUCTS].find(
+        {**published, "stock": {"$lte": LOW_STOCK}}, {"name": 1, "stock": 1, "images": 1}
+    ).sort("stock", 1).limit(3).to_list(3)
 
+    # ---------------- mais vendidos no período
     top = await (await db[ORDERS].aggregate(
         [
-            {"$match": {"status": {"$in": PAID_STATUSES}}},
+            {"$match": {**paid, **in_period}},
             {"$unwind": "$items"},
             {
                 "$group": {
                     "_id": "$items.productId",
                     "name": {"$last": "$items.name"},
+                    "image": {"$last": "$items.image"},
                     "quantity": {"$sum": "$items.quantity"},
                     "revenue": {"$sum": {"$multiply": ["$items.quantity", "$items.unitPriceCents"]}},
                 }
             },
             {"$sort": {"quantity": -1, "revenue": -1}},
-            {"$limit": 10},
+            {"$limit": 5},
         ]
-    )).to_list(10)
+    )).to_list(5)
+    top_peak = max((t["quantity"] for t in top), default=1) or 1
+    top_rows = [
+        {
+            "name": t.get("name") or "Produto",
+            "image": t.get("image"),
+            "quantity": t["quantity"],
+            "revenue": money_br(t["revenue"]),
+            "width": f"{t['quantity'] / top_peak * 100:.0f}%",
+        }
+        for t in top
+    ]
 
-    daily = await (await db[ORDERS].aggregate(
-        [
-            {"$match": paid_recent},
-            {
-                "$group": {
-                    "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$createdAt", "timezone": "-03:00"}},
-                    "revenue": {"$sum": "$totalCents"},
-                }
-            },
-        ]
-    )).to_list(40)
-
+    # ---------------- pizzas
     by_category = await (await db[PRODUCTS].aggregate(
-        [{"$match": published}, {"$group": {"_id": "$category", "count": {"$sum": 1}}}, {"$sort": {"count": -1}}]
+        [{"$match": published}, {"$group": {"_id": "$category", "count": {"$sum": 1}}}]
     )).to_list(20)
-
-    by_tier = await (await db[LOYALTY_CARDS].aggregate(
-        [{"$group": {"_id": "$tier", "count": {"$sum": 1}}}]
-    )).to_list(10)
-
-    low_stock = await db[PRODUCTS].find(
-        {**published, "stock": {"$lte": LOW_STOCK}},
-        {"name": 1, "stock": 1, "images": 1},
-    ).sort("stock", 1).limit(8).to_list(8)
-
-    signups = await (await db[USERS].aggregate(
-        [
-            {"$match": {"createdAt": {"$gte": since}}},
-            {
-                "$group": {
-                    "_id": {"$dateToString": {"format": "%Y-%m-%d", "date": "$createdAt", "timezone": "-03:00"}},
-                    "count": {"$sum": 1},
-                }
-            },
-        ]
-    )).to_list(40)
-
     revenue_by_category = await (await db[ORDERS].aggregate(
         [
-            {"$match": {"status": {"$in": PAID_STATUSES}}},
+            {"$match": {**paid, **in_period}},
             {"$unwind": "$items"},
             {"$addFields": {"pid": {"$convert": {"input": "$items.productId", "to": "objectId", "onError": None, "onNull": None}}}},
             {"$lookup": {"from": PRODUCTS, "localField": "pid", "foreignField": "_id", "as": "product"}},
@@ -158,49 +236,60 @@ async def overview() -> dict:
             },
         ]
     )).to_list(20)
-
     by_status = await (await db[ORDERS].aggregate(
-        [{"$group": {"_id": "$status", "count": {"$sum": 1}}}]
+        [{"$match": in_period}, {"$group": {"_id": "$status", "count": {"$sum": 1}}}]
     )).to_list(10)
+    pies = _render_pies(by_category, revenue_by_category, by_status)
 
-    recent_customers = await latest_customers(5)
+    # ---------------- Urban Club por nível
+    tiers_rows = await (await db[LOYALTY_CARDS].aggregate([{"$group": {"_id": "$tier", "count": {"$sum": 1}}}])).to_list(10)
+    tier_counts = {row["_id"]: row["count"] for row in tiers_rows}
+    tier_peak = max(tier_counts.values(), default=0) or 1
+    tiers = [
+        {"label": label, "count": tier_counts.get(key, 0), "width": f"{tier_counts.get(key, 0) / tier_peak * 100:.0f}%"}
+        for key, label in TIERS.items()
+    ]
 
-    # Série diária completa (dias sem venda = 0)
-    revenue_by_day = {row["_id"]: row["revenue"] for row in daily}
-    days = [(since + timedelta(days=i + 1)).date() for i in range(30)]
-    day_labels = [d.strftime("%d/%m") for d in days]
-    day_values = [revenue_by_day.get(d.isoformat(), 0) for d in days]
-
-    tier_counts = {row["_id"]: row["count"] for row in by_tier}
-    signups_by_day = {row["_id"]: row["count"] for row in signups}
-    signup_values = [signups_by_day.get(d.isoformat(), 0) for d in days]
-
-    pies = await run_in_threadpool(_render_pies, by_category, revenue_by_category, by_status)
-
-    graphs = await run_in_threadpool(
-        _render,
-        top,
-        day_labels,
-        day_values,
-        by_category,
-        [(TIERS[t], tier_counts.get(t, 0)) for t in TIERS],
-        signup_values,
+    # ---------------- gráficos de colunas
+    every = 1 if period <= 7 else 5 if period <= 30 else 15
+    labels = [d.strftime("%d/%m") for d in days]
+    revenue_chart = charts.bars(labels, revenue_series, money_br, _money_fmt, every) if any(revenue_series) else None
+    signup_every = 2 if period <= 7 else 10 if period <= 30 else 30
+    signup_chart = (
+        charts.bars(labels, signup_series, lambda v: f"{_int_fmt(v)} cadastro(s)", _int_fmt, signup_every, w=380, h=190)
+        if any(signup_series)
+        else None
     )
+    # Resumo embaixo do gráfico de faturamento.
+    selling_days = [v for v in revenue_series if v]
+    best_index = max(range(len(revenue_series)), key=lambda i: revenue_series[i]) if any(revenue_series) else None
+    revenue_stats = {
+        "best_day": f"{labels[best_index]} · {money_br(int(revenue_series[best_index]))}" if best_index is not None else "—",
+        "daily_avg": money_br(int(revenue_now / period)) if revenue_now else money_br(0),
+        "selling_days": f"{len(selling_days)} de {period}",
+    }
 
+    hour = now.hour
     return {
-        "kpis": kpis,
-        "top": [
-            {"name": row.get("name") or "Produto", "quantity": row["quantity"], "revenue": money_br(row["revenue"])}
-            for row in top
-        ],
+        "period": period,
+        "periods": PERIODS,
+        "period_label": PERIODS[period],
+        "today": f"{WEEKDAYS[now.weekday()]}, {now.day} de {MONTHS[now.month - 1]}",
+        "greeting": "Bom dia" if 5 <= hour < 12 else "Boa tarde" if hour < 18 else "Boa noite",
+        "hero": hero,
+        "health": health,
+        "todo": todo,
+        "attention": attention,
         "low_stock": low_stock,
-        "categories": [
-            {"label": CATEGORIES.get(row["_id"], row["_id"] or "Sem categoria"), "count": row["count"]}
-            for row in by_category
-        ],
-        "graphs": graphs,
+        "top": top_rows,
         "pies": pies,
-        "recent_customers": recent_customers,
+        "tiers": tiers,
+        "has_members": any(t["count"] for t in tiers),
+        "revenue_chart": revenue_chart,
+        "revenue_total": money_br(revenue_now),
+        "revenue_stats": revenue_stats,
+        "signup_chart": signup_chart,
+        "recent_customers": await latest_customers(5),
     }
 
 
@@ -297,24 +386,3 @@ def _render_pies(by_category, revenue_by_category, by_status) -> dict:
         "revenue": _pie(revenue, lambda v: money_br(int(v)), _money_fmt(total_revenue), "faturado", "prev"),
         "status": _pie(statuses, _int_fmt, _int_fmt(total_orders), "pedidos", "psta"),
     }
-
-
-def _render(top, day_labels, day_values, by_category, tiers, signup_values) -> dict:
-    out: dict[str, str | None] = {"top": None, "revenue": None, "categories": None, "tiers": None, "signups": None}
-    if any(signup_values):
-        out["signups"] = charts.columns(day_labels, signup_values, _int_fmt, "sig")
-    if top:
-        out["top"] = charts.hbar([r.get("name") or "Produto" for r in top], [r["quantity"] for r in top],
-                                 lambda v: f"{_int_fmt(v)} un.", "top")
-    if any(day_values):
-        out["revenue"] = charts.columns(day_labels, day_values, _money_fmt, "rev")
-    if by_category:
-        out["categories"] = charts.hbar(
-            [CATEGORIES.get(r["_id"], r["_id"] or "Sem categoria") for r in by_category],
-            [r["count"] for r in by_category],
-            _int_fmt,
-            "cat",
-        )
-    if any(count for _, count in tiers):
-        out["tiers"] = charts.hbar([t for t, _ in tiers], [c for _, c in tiers], _int_fmt, "tier")
-    return out

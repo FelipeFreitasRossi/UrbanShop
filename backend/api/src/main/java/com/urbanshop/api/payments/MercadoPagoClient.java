@@ -33,7 +33,7 @@ public class MercadoPagoClient {
     private final String accessToken;
 
     public MercadoPagoClient(@Value("${app.mercadopago.access-token:}") String accessToken) {
-        this.accessToken = accessToken == null ? "" : accessToken.trim();
+        this.accessToken = normalize(accessToken);
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(6));
         factory.setReadTimeout(Duration.ofSeconds(15));
@@ -42,6 +42,53 @@ public class MercadoPagoClient {
                 .requestFactory(factory)
                 .defaultHeader("Authorization", "Bearer " + this.accessToken)
                 .build();
+    }
+
+    /** Aceita o token colado com aspas, espaços ou "Bearer " na frente. */
+    static String normalize(String raw) {
+        String token = raw == null ? "" : raw.trim();
+        if (token.length() >= 2 && (token.startsWith("\"") && token.endsWith("\"")
+                || token.startsWith("'") && token.endsWith("'"))) {
+            token = token.substring(1, token.length() - 1).trim();
+        }
+        if (token.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            token = token.substring(7).trim();
+        }
+        return token;
+    }
+
+    /** Public Key (formato TEST-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx) colada no lugar do Access Token. */
+    boolean looksLikePublicKey() {
+        return accessToken.matches("(?i)(TEST|APP_USR)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    }
+
+    /**
+     * Ao iniciar a API, confere o token no Mercado Pago e mostra o resultado no console
+     * (sem nunca escrever o token). Roda em segundo plano para não atrasar a inicialização.
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void checkOnStartup() {
+        if (!configured()) {
+            log.info("Mercado Pago: MERCADOPAGO_ACCESS_TOKEN não definido (pagamento online desligado).");
+            return;
+        }
+        if (looksLikePublicKey()) {
+            log.warn("Mercado Pago: o valor do MERCADOPAGO_ACCESS_TOKEN parece ser a PUBLIC KEY. "
+                    + "Copie o campo \"Access Token\" (é bem mais longo).");
+            return;
+        }
+        Thread.ofVirtual().start(() -> {
+            try {
+                Map<String, Object> me = client.get().uri("/users/me").retrieve().body(JSON);
+                log.info("Mercado Pago conectado: conta {} ({}).", me == null ? "?" : me.get("nickname"),
+                        testMode() ? "credenciais de teste" : "PRODUÇÃO");
+            } catch (RestClientResponseException e) {
+                log.warn("Mercado Pago recusou o Access Token ({}). Confira o MERCADOPAGO_ACCESS_TOKEN no .env "
+                        + "(sem aspas e sem espaços) e reinicie a API.", e.getStatusCode().value());
+            } catch (RestClientException e) {
+                log.warn("Não foi possível falar com o Mercado Pago ao iniciar: {}", e.getMessage());
+            }
+        });
     }
 
     public boolean configured() {
@@ -95,6 +142,11 @@ public class MercadoPagoClient {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                     "O pagamento online ainda não foi configurado pela loja.");
         }
+        if (looksLikePublicKey()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Mercado Pago: foi colada a Public Key no lugar do Access Token. Copie o campo \"Access Token\" "
+                            + "no painel do Mercado Pago e cole no .env da API.");
+        }
         try {
             return request.get();
         } catch (RestClientResponseException e) {
@@ -112,7 +164,8 @@ public class MercadoPagoClient {
     static String explain(int status, String body) {
         String text = body == null ? "" : body.toLowerCase(java.util.Locale.ROOT);
         if (status == 401 || text.contains("invalid access token") || text.contains("unauthorized")) {
-            return "Mercado Pago: Access Token inválido. Confira o MERCADOPAGO_ACCESS_TOKEN no .env da API.";
+            return "Mercado Pago: Access Token inválido. No painel do Mercado Pago, copie o campo \"Access Token\" "
+                    + "(não a Public Key) e cole no .env da API sem aspas; depois reinicie a API.";
         }
         if (text.contains("key enabled for qr") || text.contains("13253")) {
             return "Mercado Pago: a conta da loja não tem chave PIX cadastrada. Cadastre uma chave PIX na conta Mercado Pago (ou use um vendedor de teste) e tente de novo.";

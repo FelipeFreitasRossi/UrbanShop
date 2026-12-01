@@ -20,8 +20,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Limite de tentativas por IP nas rotas sensíveis (login, cadastro, senha, newsletter).
- * Protege contra robôs que testam senhas em massa.
+ * Limite de tentativas por IP.
+ *
+ * - Geral: no máximo 300 requisições por minuto por IP em toda a API (freia robôs que
+ *   varrem endereços pela barra de URL ou tentam derrubar o servidor).
+ * - Rotas sensíveis (login, cadastro, senha, pedidos): limites bem menores.
  *
  * Funciona em memória — suficiente para um servidor. Ao rodar várias instâncias
  * da API, trocar por um limitador compartilhado (ex.: Redis).
@@ -43,31 +46,33 @@ public class RateLimitFilter extends OncePerRequestFilter {
             "/api/orders", new Rule(10, Duration.ofMinutes(10)),
             "/api/orders/quote", new Rule(60, Duration.ofMinutes(5)));
 
+    private static final Rule GLOBAL = new Rule(300, Duration.ofMinutes(1));
+    /** Tentativas de pagamento com cartão (evita robôs testando cartões roubados). */
+    private static final Rule CARD = new Rule(8, Duration.ofMinutes(15));
+
     private final Map<String, Deque<Instant>> hits = new ConcurrentHashMap<>();
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equalsIgnoreCase(request.getMethod()) || !RULES.containsKey(request.getRequestURI());
+        return !request.getRequestURI().startsWith("/api/");
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        Rule rule = RULES.get(path);
-        String key = path + "|" + request.getRemoteAddr();
+        String ip = request.getRemoteAddr();
         Instant now = Instant.now();
 
-        Deque<Instant> window = hits.computeIfAbsent(key, k -> new ArrayDeque<>());
-        boolean blocked;
-        synchronized (window) {
-            while (!window.isEmpty() && window.peekFirst().isBefore(now.minus(rule.window()))) {
-                window.pollFirst();
-            }
-            blocked = window.size() >= rule.maxRequests();
-            if (!blocked) {
-                window.addLast(now);
-            }
+        Rule rule = GLOBAL;
+        boolean blocked = !allow("*|" + ip, GLOBAL, now);
+        if (!blocked && "POST".equalsIgnoreCase(request.getMethod()) && RULES.containsKey(path)) {
+            rule = RULES.get(path);
+            blocked = !allow(path + "|" + ip, rule, now);
+        }
+        if (!blocked && "POST".equalsIgnoreCase(request.getMethod()) && path.endsWith("/payment/card")) {
+            rule = CARD;
+            blocked = !allow("card|" + ip, CARD, now);
         }
 
         if (blocked) {
@@ -91,5 +96,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
             });
         }
         chain.doFilter(request, response);
+    }
+
+    private boolean allow(String key, Rule rule, Instant now) {
+        Deque<Instant> window = hits.computeIfAbsent(key, k -> new ArrayDeque<>());
+        synchronized (window) {
+            while (!window.isEmpty() && window.peekFirst().isBefore(now.minus(rule.window()))) {
+                window.pollFirst();
+            }
+            if (window.size() >= rule.maxRequests()) {
+                return false;
+            }
+            window.addLast(now);
+            return true;
+        }
     }
 }

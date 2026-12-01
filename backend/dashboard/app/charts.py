@@ -165,3 +165,85 @@ def donut(
         f'<text x="60" y="72" text-anchor="middle" class="donut-label">{html.escape(center_label)}</text>'
         "</svg>"
     )
+
+
+# ---------------------------------------------------------------- SVG próprios (leves e nítidos)
+
+def sparkline(values: Sequence[float], color: str = GOLD) -> str:
+    """Mini gráfico de tendência para os cartões de indicador."""
+    if not values or not any(values):
+        return ""
+    w, h, pad = 120.0, 32.0, 2.0
+    peak = max(values) or 1
+    step = w / max(len(values) - 1, 1)
+    pts = [(i * step, h - pad - (v / peak) * (h - pad * 2)) for i, v in enumerate(values)]
+    line = " ".join(f"{'M' if i == 0 else 'L'}{x:.1f} {y:.1f}" for i, (x, y) in enumerate(pts))
+    area = f"{line} L{w:.1f} {h:.1f} L0 {h:.1f} Z"
+    return (
+        f'<svg class="spark" viewBox="0 0 {w:.0f} {h:.0f}" preserveAspectRatio="none" aria-hidden="true">'
+        f'<path d="{area}" fill="{color}" fill-opacity="0.12"/>'
+        f'<path d="{line}" fill="none" stroke="{color}" stroke-width="1.6" vector-effect="non-scaling-stroke" '
+        f'stroke-linejoin="round" stroke-linecap="round"/></svg>'
+    )
+
+
+def bars(
+    labels: Sequence[str],
+    values: Sequence[float],
+    fmt: Callable[[float], str],
+    axis_fmt: Callable[[float], str],
+    every: int,
+    w: float = 720.0,
+    h: float = 200.0,
+) -> str:
+    """Colunas por dia com grade discreta, topo arredondado e valor ao passar o mouse.
+
+    w/h definem o formato: largo para o cartão grande, mais estreito para cartões pequenos
+    (assim o texto do eixo fica sempre do mesmo tamanho na tela).
+    """
+    left, right, top, bottom = 50.0, 6.0, 8.0, 22.0
+    plot_w, plot_h = w - left - right, h - top - bottom
+    peak = max(values) if values and max(values) > 0 else 1
+    nice = _nice_ceiling(peak)
+    n = max(len(values), 1)
+    slot = plot_w / n
+    bar_w = max(2.0, min(14.0, slot * 0.6))
+    parts = [f'<svg class="bars" viewBox="0 0 {w:.0f} {h:.0f}" role="img">']
+    # Linhas de grade em valores redondos (contagens pequenas usam 0, 1, 2...).
+    divs = 4
+    if nice < 4 and float(nice).is_integer():
+        divs = max(1, int(nice))
+    for i in range(divs + 1):
+        value = nice * i / divs
+        y = top + plot_h - plot_h * i / divs
+        parts.append(f'<line x1="{left}" x2="{w - right}" y1="{y:.1f}" y2="{y:.1f}" class="grid"/>')
+        parts.append(f'<text x="{left - 8}" y="{y + 3.5:.1f}" text-anchor="end" class="axis">{html.escape(axis_fmt(value))}</text>')
+    for i, (label, value) in enumerate(zip(labels, values)):
+        x = left + slot * i + (slot - bar_w) / 2
+        bh = plot_h * (value / nice) if value else 0
+        y = top + plot_h - bh
+        tip = html.escape(f"{label}: {fmt(value)}")
+        parts.append(f'<g class="col"><rect class="hit" x="{left + slot * i:.1f}" y="{top}" width="{slot:.1f}" height="{plot_h}"/>')
+        if bh > 0:
+            r = min(3.0, bar_w / 2, bh)
+            parts.append(
+                f'<path class="bar" d="M{x:.1f} {top + plot_h:.1f} V{y + r:.1f} Q{x:.1f} {y:.1f} {x + r:.1f} {y:.1f} '
+                f'H{x + bar_w - r:.1f} Q{x + bar_w:.1f} {y:.1f} {x + bar_w:.1f} {y + r:.1f} V{top + plot_h:.1f} Z"/>'
+            )
+        parts.append(f"<title>{tip}</title></g>")
+        if i % every == 0 or i == n - 1:
+            parts.append(f'<text x="{x + bar_w / 2:.1f}" y="{h - 8}" text-anchor="middle" class="axis">{html.escape(label)}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _nice_ceiling(value: float) -> float:
+    """Arredonda o topo do eixo para um número "redondo" (1, 2, 2,5, 5 × 10^n)."""
+    if value <= 0:
+        return 1
+    exponent = math.floor(math.log10(value))
+    base = 10 ** exponent
+    for step in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        if value <= step * base:
+            return step * base
+    return 10 * base
