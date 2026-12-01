@@ -1,6 +1,7 @@
 import { Link, usePathname } from 'expo-router';
 import { Heart, Menu, Search, Settings, ShoppingBag, User } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -27,6 +28,7 @@ import { Logo } from '../brand/Logo';
 import { GlassBackground } from '../ui/GlassBackground';
 import { IconButton } from '../ui/IconButton';
 import { GUEST_BANNER_HEIGHT, GuestBanner, useGuestBannerVisible } from './GuestBanner';
+import { MegaMenu } from './MegaMenu';
 import { MobileMenu } from './MobileMenu';
 import { makeStyles, useColors, useTheme } from '../../theme/ThemeProvider';
 import { requestScrollTop } from '../../motion/scrollReset';
@@ -65,6 +67,25 @@ export function Header() {
   const pathname = usePathname();
   const height = useHeaderHeight();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Menu ampliado (Masculino/Feminino) ao passar o mouse, só no computador.
+  const [mega, setMega] = useState<NavItem | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openMega = (item: NavItem) => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setMega(item);
+  };
+  const keepMega = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  };
+  const closeMega = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setMega(null), 160);
+  };
+  useEffect(() => setMega(null), [pathname]);
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  }, []);
 
   // No tema escuro o header começa transparente sobre a foto; no claro já começa com fundo.
   const solidFromStart = useTheme().scheme === 'light';
@@ -136,7 +157,9 @@ export function Header() {
                   key={item.href}
                   item={item}
                   compact={!roomy}
-                  active={isActivePath(pathname, item.href)}
+                  active={isActivePath(pathname, item.href) || mega?.href === item.href}
+                  onHoverIn={item.mega && Platform.OS === 'web' ? () => openMega(item) : mega ? closeMega : undefined}
+                  onHoverOut={item.mega && Platform.OS === 'web' ? closeMega : undefined}
                 />
               ))}
             </View>
@@ -205,12 +228,34 @@ export function Header() {
         )}
       </View>
 
+      {isDesktop && mega ? (
+        <MegaMenu
+          base={mega.href}
+          label={mega.label}
+          top={height - 6}
+          onHoverIn={keepMega}
+          onHoverOut={closeMega}
+          onNavigate={() => setMega(null)}
+        />
+      ) : null}
       {!isDesktop ? <MobileMenu visible={menuOpen} onClose={() => setMenuOpen(false)} /> : null}
     </Animated.View>
   );
 }
 
-function NavLink({ item, active, compact }: { item: NavItem; active: boolean; compact: boolean }) {
+function NavLink({
+  item,
+  active,
+  compact,
+  onHoverIn,
+  onHoverOut,
+}: {
+  item: NavItem;
+  active: boolean;
+  compact: boolean;
+  onHoverIn?: () => void;
+  onHoverOut?: () => void;
+}) {
   const colors = useColors();
   const styles = useStyles();
   const { hover, handlers } = useInteraction();
@@ -231,6 +276,14 @@ function NavLink({ item, active, compact }: { item: NavItem; active: boolean; co
         accessibilityRole="link"
         accessibilityState={{ selected: active }}
         {...handlers}
+        onHoverIn={() => {
+          handlers.onHoverIn();
+          onHoverIn?.();
+        }}
+        onHoverOut={() => {
+          handlers.onHoverOut();
+          onHoverOut?.();
+        }}
         style={styles.navItem}
       >
         <Animated.Text style={[styles.navLabel, compact && styles.navLabelCompact, label]}>

@@ -36,19 +36,25 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private record Rule(int maxRequests, Duration window) {
     }
 
-    private static final Map<String, Rule> RULES = Map.of(
-            "/api/auth/login", new Rule(10, Duration.ofMinutes(5)),
-            "/api/auth/register", new Rule(5, Duration.ofMinutes(15)),
-            "/api/auth/forgot-password", new Rule(5, Duration.ofMinutes(15)),
-            "/api/auth/reset-password", new Rule(10, Duration.ofMinutes(15)),
-            "/api/auth/resend-verification", new Rule(5, Duration.ofMinutes(15)),
-            "/api/newsletter", new Rule(5, Duration.ofMinutes(15)),
-            "/api/orders", new Rule(10, Duration.ofMinutes(10)),
-            "/api/orders/quote", new Rule(60, Duration.ofMinutes(5)));
+    private static final Map<String, Rule> RULES = Map.ofEntries(
+            Map.entry("/api/auth/login", new Rule(10, Duration.ofMinutes(5))),
+            Map.entry("/api/auth/register", new Rule(5, Duration.ofMinutes(15))),
+            Map.entry("/api/auth/forgot-password", new Rule(5, Duration.ofMinutes(15))),
+            Map.entry("/api/auth/reset-password", new Rule(10, Duration.ofMinutes(15))),
+            Map.entry("/api/auth/resend-verification", new Rule(5, Duration.ofMinutes(15))),
+            Map.entry("/api/newsletter", new Rule(5, Duration.ofMinutes(15))),
+            Map.entry("/api/orders", new Rule(10, Duration.ofMinutes(10))),
+            Map.entry("/api/orders/quote", new Rule(60, Duration.ofMinutes(5))),
+            Map.entry("/api/auth/refresh", new Rule(30, Duration.ofMinutes(5))),
+            Map.entry("/api/auth/nova-senha", new Rule(10, Duration.ofMinutes(15))),
+            Map.entry("/api/me/password", new Rule(5, Duration.ofMinutes(15))),
+            Map.entry("/api/me/delete", new Rule(5, Duration.ofMinutes(15))));
 
     private static final Rule GLOBAL = new Rule(300, Duration.ofMinutes(1));
     /** Tentativas de pagamento com cartão (evita robôs testando cartões roubados). */
     private static final Rule CARD = new Rule(8, Duration.ofMinutes(15));
+    /** Resgates do Urban Club. */
+    private static final Rule REDEEM = new Rule(10, Duration.ofMinutes(10));
 
     private final Map<String, Deque<Instant>> hits = new ConcurrentHashMap<>();
 
@@ -69,6 +75,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (!blocked && "POST".equalsIgnoreCase(request.getMethod()) && RULES.containsKey(path)) {
             rule = RULES.get(path);
             blocked = !allow(path + "|" + ip, rule, now);
+        }
+        if (!blocked && "POST".equalsIgnoreCase(request.getMethod()) && path.endsWith("/reviews")) {
+            rule = REDEEM;
+            blocked = !allow("review|" + ip, REDEEM, now);
+        }
+        if (!blocked && "POST".equalsIgnoreCase(request.getMethod()) && path.endsWith("/redeem")) {
+            rule = REDEEM;
+            blocked = !allow("redeem|" + ip, REDEEM, now);
         }
         if (!blocked && "POST".equalsIgnoreCase(request.getMethod()) && path.endsWith("/payment/card")) {
             rule = CARD;

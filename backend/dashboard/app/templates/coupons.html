@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Cupons{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Marketing</div><h1>Cupons</h1><p class="dim small">O cliente digita o código no checkout. O desconto vale só sobre os produtos.</p></div>
+  <a class="btn btn-gold" href="/cupons/novo">{{ icon('plus') }} Novo cupom</a>
+</div>
+<nav class="tabs" aria-label="Origem">
+  <a href="/cupons" class="{{ 'active' if origin != 'club' }}">Criados pela loja</a>
+  <a href="/cupons?origem=club" class="{{ 'active' if origin == 'club' }}">Gerados no Urban Club</a>
+</nav>
+<div class="card">
+{% if coupons %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Código</th><th>Benefício</th><th>Regras</th><th>Usos</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for c in coupons %}
+      {% set expired = c.validUntil and c.validUntil < now %}
+      {% set used_up = c.maxUses is not none and (c.usedCount or 0) >= c.maxUses %}
+      <tr>
+        <td><b class="mono">{{ c.code }}</b>{% if c.description %}<div class="dim small">{{ c.description }}</div>{% endif %}</td>
+        <td>{{ c.label }}</td>
+        <td class="small dim">
+          {% if c.minSubtotalCents %}A partir de {{ c.minSubtotalCents | money }}<br>{% endif %}
+          {% if c.userId %}Exclusivo de 1 cliente<br>{% elif c.oneUsePerCustomer %}1 uso por cliente<br>{% endif %}
+          {% if c.validUntil %}Até {{ c.validUntil | br_date }}{% else %}Sem data final{% endif %}
+        </td>
+        <td>{{ c.usedCount or 0 }}{% if c.maxUses is not none %} / {{ c.maxUses }}{% endif %}</td>
+        <td>
+          {% if expired %}<span class="badge danger">Expirado</span>
+          {% elif used_up %}<span class="badge">Esgotado</span>
+          {% elif c.active %}<span class="badge ok">Ativo</span>
+          {% else %}<span class="badge">Pausado</span>{% endif %}
+        </td>
+        <td class="right">
+          {% if c.source != 'URBAN_CLUB' %}<a class="btn btn-sm" href="/cupons/{{ c._id }}">{{ icon('edit') }} Editar</a>{% endif %}
+          <form method="post" action="/cupons/{{ c._id }}/ativar" class="inline">{{ csrf_input(csrf) }}
+            <button class="btn btn-sm" type="submit">{{ 'Pausar' if c.active else 'Ativar' }}</button></form>
+          {% if c.source != 'URBAN_CLUB' %}
+          <form method="post" action="/cupons/{{ c._id }}/excluir" class="inline" data-confirm="Excluir o cupom {{ c.code }}?">{{ csrf_input(csrf) }}
+            <button class="btn btn-sm icon-btn btn-danger" type="submit" aria-label="Excluir {{ c.code }}">{{ icon('trash') }}</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% else %}
+  <div class="empty">
+  {% if origin == 'club' %}
+    <b>Nenhum cupom do Urban Club ainda</b><span>Quando um cliente trocar pontos por desconto ou frete grátis, o cupom dele aparece aqui.</span>
+  {% else %}
+    <b>Nenhum cupom ainda</b><span>Crie, por exemplo, BEMVINDO10 com 10% de desconto e 1 uso por cliente.</span>
+    <a class="btn btn-gold" href="/cupons/novo">{{ icon('plus') }} Novo cupom</a>
+  {% endif %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

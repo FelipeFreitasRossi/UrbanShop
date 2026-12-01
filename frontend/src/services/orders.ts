@@ -6,13 +6,14 @@ import { apiRequest } from './api';
  */
 export type OrderStatus = 'PENDING_PAYMENT' | 'PAID' | 'PREPARING' | 'SHIPPED' | 'DELIVERED' | 'CANCELED';
 
-export type OrderItemInput = { productId: string; size: string | null; quantity: number };
+export type OrderItemInput = { productId: string; size: string | null; color?: string | null; quantity: number };
 
 export type QuoteItem = {
   productId: string;
   name: string;
   image: string | null;
   size: string | null;
+  color?: string | null;
   quantity: number;
   unitPrice: number;
   total: number;
@@ -23,10 +24,21 @@ export type QuoteItem = {
 export type Quote = {
   items: QuoteItem[];
   subtotal: number;
+  /** Desconto do cupom (em reais). */
+  discount: number;
   shipping: number;
   total: number;
   freeShippingFrom: number;
   canCheckout: boolean;
+  couponCode: string | null;
+  couponLabel: string | null;
+  /** Por que o cupom não valeu (o pedido ainda pode ser feito sem ele). */
+  couponError: string | null;
+  /** false enquanto o cliente não tem endereço: o frete mostrado é uma estimativa. */
+  shippingKnown: boolean;
+  minDays: number;
+  maxDays: number;
+  deliveryText: string;
 };
 
 export type OrderItem = {
@@ -35,6 +47,7 @@ export type OrderItem = {
   name: string;
   image: string | null;
   size: string | null;
+  color?: string | null;
   quantity: number;
   unitPrice: number;
   total: number;
@@ -47,7 +60,11 @@ export type Order = {
   updatedAt: string;
   items: OrderItem[];
   subtotal: number;
+  discount?: number;
+  couponCode?: string | null;
   shipping: number;
+  /** Prazo estimado, ex.: "3 a 6 dias úteis". */
+  deliveryText?: string | null;
   total: number;
   paymentMethod: string;
   /** PENDING ou CONFIRMED. */
@@ -78,11 +95,17 @@ export type OrderSummary = {
   coverImage: string | null;
 };
 
-export function quoteOrder(items: OrderItemInput[]) {
-  return apiRequest<Quote>('/api/orders/quote', { method: 'POST', body: { items } });
+export function quoteOrder(items: OrderItemInput[], extra: { addressId?: string; couponCode?: string } = {}) {
+  return apiRequest<Quote>('/api/orders/quote', { method: 'POST', body: { items, ...extra } });
 }
 
-export function createOrder(payload: { items: OrderItemInput[]; addressId?: string; notes?: string; requestId: string }) {
+export function createOrder(payload: {
+  items: OrderItemInput[];
+  addressId?: string;
+  notes?: string;
+  couponCode?: string;
+  requestId: string;
+}) {
   return apiRequest<Order>('/api/orders', { method: 'POST', body: payload, timeoutMs: 20000 });
 }
 

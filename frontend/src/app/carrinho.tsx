@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 import { Container } from '../components/layout/Container';
+import { ShippingEstimate } from '../components/product/ShippingEstimate';
 import { Screen } from '../components/layout/Screen';
 import { Section } from '../components/layout/Section';
 import { Button } from '../components/ui/Button';
@@ -70,6 +71,7 @@ export default function CartPage() {
                   <UText variant="body">Frete</UText>
                   <UText variant="small">Calculado no fechamento</UText>
                 </View>
+                <ShippingEstimate subtotal={subtotal} />
                 <View style={styles.divider} />
                 <View style={styles.summaryRow}>
                   <UText variant="title">Total estimado</UText>
@@ -77,7 +79,7 @@ export default function CartPage() {
                 </View>
                 <Button label="Finalizar compra" variant="gold" size="lg" fullWidth href="/checkout" />
                 <UText variant="caption" align="center">
-                  Preços, estoque e frete são confirmados pelo servidor na próxima tela.
+                  Cupom de desconto, frete e estoque são confirmados na próxima tela.
                 </UText>
               </View>
             </View>

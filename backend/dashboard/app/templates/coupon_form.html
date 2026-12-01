@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}{{ 'Editar cupom' if coupon else 'Novo cupom' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow"><a href="/cupons" class="dim">Cupons</a> /</div><h1>{{ coupon.code if coupon else 'Novo cupom' }}</h1></div>
+</div>
+{% if errors %}<div class="flash error" role="alert">Confira os campos destacados.</div>{% endif %}
+<form method="post" action="{{ '/cupons/' ~ coupon._id if coupon else '/cupons/novo' }}" novalidate>
+  {{ csrf_input(csrf) }}
+  <div class="form-grid">
+    <section class="card">
+      <div class="field {{ 'has-error' if errors.code }}">
+        <label for="code">Código</label>
+        <input id="code" name="code" type="text" maxlength="30" value="{{ form.code or '' }}" placeholder="BEMVINDO10" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.06em">
+        {{ field_error(errors, 'code') }}
+      </div>
+      <div class="field">
+        <label for="description">Descrição interna (opcional)</label>
+        <input id="description" name="description" type="text" maxlength="120" value="{{ form.description or '' }}" placeholder="Campanha de boas-vindas">
+      </div>
+      <div class="row">
+        <div class="field {{ 'has-error' if errors.type }}">
+          <label for="type">Tipo</label>
+          <select id="type" name="type" data-coupon-type>
+            <option value="">Escolha…</option>
+            {% for key, label in COUPON_TYPES.items() %}<option value="{{ key }}" {{ 'selected' if form.type == key }}>{{ label }}</option>{% endfor %}
+          </select>
+          {{ field_error(errors, 'type') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.value }}" data-coupon-value>
+          <label for="value" data-value-label>Valor</label>
+          <input id="value" name="value" type="text" inputmode="decimal" value="{{ form.value if form.value is defined and form.value is not none else '' }}">
+          {{ field_error(errors, 'value') }}
+        </div>
+      </div>
+      <div class="field {{ 'has-error' if errors.min_subtotal }}">
+        <label for="min_subtotal">Pedido mínimo em produtos (R$)</label>
+        <input id="min_subtotal" name="min_subtotal" type="text" inputmode="decimal" value="{{ form.min_subtotal or '' }}" placeholder="qualquer valor">
+        {{ field_error(errors, 'min_subtotal') }}
+      </div>
+    </section>
+    <section class="card">
+      <div class="field {{ 'has-error' if errors.max_uses }}">
+        <label for="max_uses">Limite total de usos</label>
+        <input id="max_uses" name="max_uses" type="number" min="1" value="{{ form.max_uses if form.max_uses is not none else '' }}" placeholder="ilimitado">
+        {{ field_error(errors, 'max_uses') }}
+      </div>
+      <div class="row">
+        <div class="field {{ 'has-error' if errors.valid_from }}">
+          <label for="valid_from">Começa em</label>
+          <input id="valid_from" name="valid_from" type="date" value="{{ form.valid_from or '' }}">
+          {{ field_error(errors, 'valid_from') }}
+        </div>
+        <div class="field {{ 'has-error' if errors.valid_until }}">
+          <label for="valid_until">Válido até</label>
+          <input id="valid_until" name="valid_until" type="date" value="{{ form.valid_until or '' }}">
+          {{ field_error(errors, 'valid_until') }}
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" name="one_per_customer" {{ 'checked' if form.one_per_customer }}>
+        <span>1 uso por cliente<small>Cada conta só consegue usar uma vez.</small></span></label>
+      <label class="check"><input type="checkbox" name="active" {{ 'checked' if form.active }}>
+        <span>Ativo<small>Já pode ser usado no checkout.</small></span></label>
+    </section>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/cupons">Cancelar</a>
+    <button class="btn btn-gold" type="submit">{{ 'Salvar alterações' if coupon else 'Criar cupom' }}</button>
+  </div>
+</form>
+{% endblock %}

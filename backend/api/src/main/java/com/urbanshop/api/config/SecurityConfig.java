@@ -64,10 +64,13 @@ public class SecurityConfig {
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
                                 "/api/auth/resend-verification",
+                                "/api/auth/refresh",
+                                "/api/auth/logout",
+                                "/api/auth/nova-senha",
                                 "/api/newsletter").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/verify-email", "/api/payments/return").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/verify-email", "/api/auth/nova-senha", "/api/payments/return").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**", "/api/categories/**", "/api/loyalty/rewards").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**", "/api/categories/**", "/api/loyalty/rewards", "/api/shipping/quote").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
@@ -110,7 +113,9 @@ public class SecurityConfig {
         List<String> origins = properties.cors() == null ? List.of() : properties.cors().allowedOrigins();
         config.setAllowedOriginPatterns(origins == null ? List.of() : origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-UrbanShop-Client"));
+        // O site manda o cookie HttpOnly da sessão só para /api/auth/refresh e /api/auth/logout.
+        config.setAllowCredentials(true);
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

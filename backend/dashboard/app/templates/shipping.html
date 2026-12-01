@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Frete{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Entregas</div><h1>Frete por região</h1>
+  <p class="dim small">O valor é calculado pelo estado do endereço do cliente. O prazo conta a partir da confirmação do pagamento.</p></div>
+</div>
+{% if errors %}<div class="flash error" role="alert">Confira os campos destacados.</div>{% endif %}
+<form method="post" action="/frete" novalidate>
+  {{ csrf_input(csrf) }}
+  <section class="card">
+    <div class="ship-grid">
+    {% for key, info in REGIONS.items() %}
+      {% set r = data.regions[key] %}
+      <div class="ship-region {{ 'has-error' if errors[key] }}">
+        <div><h3>{{ info[0] }}</h3><div class="ufs">{{ info[1] }}</div></div>
+        <div class="field">
+          <label for="{{ key }}_price">Valor (R$)</label>
+          <input id="{{ key }}_price" name="{{ key }}_price" type="text" inputmode="decimal" value="{{ r.price }}" placeholder="0,00 = grátis">
+        </div>
+        <div class="row">
+          <div class="field"><label for="{{ key }}_min">Prazo mín.</label>
+            <input id="{{ key }}_min" name="{{ key }}_min" type="number" min="1" max="60" value="{{ r.min_days }}"></div>
+          <div class="field"><label for="{{ key }}_max">Prazo máx.</label>
+            <input id="{{ key }}_max" name="{{ key }}_max" type="number" min="1" max="60" value="{{ r.max_days }}"></div>
+        </div>
+        {% if errors[key] %}<div class="err" role="alert">{{ errors[key] }}</div>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <div class="field {{ 'has-error' if errors.free_from }}" style="max-width:320px">
+      <label for="free_from">Frete grátis a partir de (R$ em produtos)</label>
+      <input id="free_from" name="free_from" type="text" inputmode="decimal" value="{{ data.free_from }}" placeholder="vazio = sem frete grátis">
+      {% if errors.free_from %}<div class="err" role="alert">{{ errors.free_from }}</div>{% endif %}
+    </div>
+    {% if data.updated %}<p class="dim small">Última alteração: {{ data.updated | br_date(true) }} por {{ data.updated_by }}</p>{% endif %}
+  </section>
+  <div class="form-actions">
+    <button class="btn btn-gold" type="submit">Salvar tabela de frete</button>
+  </div>
+</form>
+{% endblock %}

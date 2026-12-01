@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .catalog import BRT, format_money, parse_reward_form
 from .config import get_settings
-from .db import REWARDS, get_db
+from .db import REDEMPTIONS, REWARDS, get_db
 from .security import audit, current_admin, verify_csrf
 from .web import flash, read_form, redirect, render
 
@@ -61,7 +61,8 @@ def _page(request, admin, form, errors, reward, status_code=200):
 @router.get("")
 async def list_rewards(request: Request, admin: dict = Depends(current_admin)):
     rewards = await get_db()[REWARDS].find().sort([("active", -1), ("pointsCost", 1)]).to_list(200)
-    return render(request, "rewards.html", admin, rewards=rewards, now=datetime.now(timezone.utc))
+    pending = await get_db()[REDEMPTIONS].count_documents({"status": "PENDING"})
+    return render(request, "rewards.html", admin, rewards=rewards, now=datetime.now(timezone.utc), pending=pending)
 
 
 @router.get("/nova")

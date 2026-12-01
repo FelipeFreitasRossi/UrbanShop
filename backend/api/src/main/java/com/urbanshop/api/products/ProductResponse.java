@@ -20,10 +20,15 @@ public record ProductResponse(
         List<String> sizes,
         List<Color> colors,
         int stock,
+        /** Quantidade disponível de cada tamanho (ex.: {"P": 3, "M": 0}). */
+        java.util.Map<String, Integer> stockBySize,
         String sku,
         String status,
         boolean featured,
-        String createdAt) {
+        String createdAt,
+        /** Média das avaliações aprovadas (null sem avaliações). */
+        Double ratingAvg,
+        int ratingCount) {
 
     public record Color(String name, String hex) {
     }

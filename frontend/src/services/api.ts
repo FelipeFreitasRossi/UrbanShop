@@ -57,17 +57,41 @@ function isPrivateHost(url: string) {
 const INSECURE_API = !__DEV__ && API_URL.startsWith('http://') && !isPrivateHost(API_URL);
 
 // ---------- Token de acesso (JWT) ----------
+// Fica só na memória. Ele dura 15 minutos; quando vence, o app pede outro com o refresh token
+// (no navegador, um cookie HttpOnly que o JavaScript não lê; no celular, o armazenamento seguro).
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
+let refresher: (() => Promise<string | null>) | null = null;
+let refreshing: Promise<string | null> | null = null;
+
+export const IS_WEB = Platform.OS === 'web';
 
 /** Definido pelo AuthProvider após o login (e limpo no logout). */
 export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
-/** Chamado quando o servidor responde 401 (sessão expirada ou inválida). */
+/** Chamado quando o servidor responde 401 e não foi possível renovar a sessão. */
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
+}
+
+/** Função que renova o token de acesso (definida pelo AuthProvider). */
+export function setRefreshHandler(handler: (() => Promise<string | null>) | null) {
+  refresher = handler;
+}
+
+/** Renova uma única vez, mesmo que várias telas peçam ao mesmo tempo. */
+export function refreshAccessToken(): Promise<string | null> {
+  if (!refresher) return Promise.resolve(null);
+  if (!refreshing) {
+    refreshing = refresher()
+      .catch(() => null)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
 }
 
 export type ApiErrorCode = 'NOT_CONFIGURED' | 'NETWORK' | 'TIMEOUT' | 'HTTP' | 'PARSE';
@@ -90,6 +114,10 @@ export class ApiError extends Error {
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
   timeoutMs?: number;
+  /** false: não envia o token de acesso (login, renovação e saída). */
+  auth?: boolean;
+  /** Uso interno: já tentou renovar a sessão. */
+  retried?: boolean;
 };
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -103,7 +131,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     throw new ApiError('NOT_CONFIGURED', 'A API precisa usar HTTPS em produção.');
   }
 
-  const { body, timeoutMs = 12000, headers, ...init } = options;
+  const { body, timeoutMs = 12000, headers, auth = true, retried = false, ...init } = options;
+  const sentToken = auth ? authToken : null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -114,9 +143,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       headers: {
         Accept: 'application/json',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        // O site se identifica: assim a API guarda a sessão num cookie HttpOnly.
+        ...(IS_WEB ? { 'X-UrbanShop-Client': 'web' } : {}),
+        ...(sentToken ? { Authorization: `Bearer ${sentToken}` } : {}),
         ...headers,
       },
+      // O cookie da sessão só vai para as rotas de autenticação.
+      credentials: IS_WEB && path.startsWith('/api/auth/') ? 'include' : 'same-origin',
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
@@ -129,7 +162,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   clearTimeout(timer);
 
-  if (response.status === 401 && authToken) onUnauthorized?.();
+  if (response.status === 401 && sentToken) {
+    // Token de acesso venceu: renova a sessão e repete o pedido uma vez.
+    if (!retried) {
+      const fresh = await refreshAccessToken();
+      if (fresh) return apiRequest<T>(path, { ...options, retried: true });
+    }
+    onUnauthorized?.();
+  }
 
   if (!response.ok) {
     let message = 'Não foi possível concluir a solicitação.';

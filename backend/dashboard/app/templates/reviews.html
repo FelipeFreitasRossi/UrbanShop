@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Avaliações{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Clientes</div><h1>Avaliações</h1>
+  <p class="dim small">Só quem comprou e recebeu o produto consegue avaliar. Publique as avaliações reais — inclusive as críticas: elas passam confiança. Recuse apenas ofensas, dados pessoais ou propaganda.</p></div>
+</div>
+<nav class="tabs" aria-label="Situação">
+  {% for key, label in STATUS.items() %}
+  <a href="/avaliacoes?situacao={{ key }}" class="{{ 'active' if tab == key }}">{{ label }} <span>{{ counts.get(key, 0) }}</span></a>
+  {% endfor %}
+</nav>
+{% if items %}
+<div class="review-list">
+  {% for r in items %}
+  <article class="card review">
+    <div class="review-head">
+      <div class="stars" aria-label="{{ r.rating }} de 5 estrelas">{% for i in range(5) %}<span class="{{ 'on' if i < r.rating }}">★</span>{% endfor %}</div>
+      <span class="dim small">{{ r.authorName }} · {{ (r.updatedAt or r.createdAt) | br_date(true) }}{% if r.size %} · tamanho {{ r.size }}{% endif %}</span>
+    </div>
+    <div class="small dim">Produto: <b style="color:var(--text)">{{ r.product.name or 'produto removido' }}</b></div>
+    {% if r.title %}<h3>{{ r.title }}</h3>{% endif %}
+    <p>{{ r.text }}</p>
+    <div class="foot">
+      {% if r.status != 'APPROVED' %}
+      <form method="post" action="/avaliacoes/{{ r._id }}/aprovar" class="inline">{{ csrf_input(csrf) }}
+        <button class="btn btn-sm btn-gold" type="submit">{{ icon('check') }} Publicar</button></form>{% endif %}
+      {% if r.status != 'REJECTED' %}
+      <form method="post" action="/avaliacoes/{{ r._id }}/recusar" class="inline">{{ csrf_input(csrf) }}
+        <button class="btn btn-sm btn-danger" type="submit">{{ 'Tirar da loja' if r.status == 'APPROVED' else 'Recusar' }}</button></form>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="empty"><b>Nenhuma avaliação aqui</b><span>Quando um cliente avaliar um produto que recebeu, a avaliação aparece nesta lista.</span></div></div>
+{% endif %}
+{% endblock %}

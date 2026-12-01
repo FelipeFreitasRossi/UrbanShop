@@ -53,6 +53,7 @@ public class AuthService {
     private final ViaCepClient viaCep;
     private final UserMapper mapper;
     private final AppProperties properties;
+    private final SessionService sessions;
     private final TransactionTemplate transaction;
     /** Hash usado quando o e-mail não existe, para o login demorar o mesmo tempo (evita descobrir e-mails). */
     private final String dummyHash;
@@ -60,7 +61,8 @@ public class AuthService {
     public AuthService(UserRepository users, AddressRepository addresses, AuthTokenRepository tokens,
             LoyaltyCardService loyaltyCards, PasswordEncoder passwordEncoder, CryptoService crypto,
             JwtService jwt, MailService mail, ViaCepClient viaCep, UserMapper mapper,
-            AppProperties properties, PlatformTransactionManager transactionManager) {
+            AppProperties properties, PlatformTransactionManager transactionManager, SessionService sessions) {
+        this.sessions = sessions;
         this.users = users;
         this.addresses = addresses;
         this.tokens = tokens;
@@ -137,7 +139,7 @@ public class AuthService {
      * Confere o CEP no ViaCEP e se o estado informado bate com ele.
      * Se o ViaCEP estiver fora do ar, aceita o endereço marcado como "não verificado".
      */
-    private boolean verifyZipCode(AddressRequest address) {
+    public boolean verifyZipCode(AddressRequest address) {
         String uf = address.state().toUpperCase(Locale.ROOT);
         if (!BrazilianDocuments.UFS.contains(uf)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Confira os campos destacados.",
@@ -158,7 +160,7 @@ public class AuthService {
         };
     }
 
-    private static Address toAddress(AddressRequest r, String userId, boolean zipVerified, Instant now) {
+    public static Address toAddress(AddressRequest r, String userId, boolean zipVerified, Instant now) {
         Address a = new Address();
         a.setUserId(userId);
         a.setLabel(r.label() == null || r.label().isBlank() ? "Principal" : r.label().trim());
@@ -180,7 +182,11 @@ public class AuthService {
     // Login
     // =====================================================================
 
-    public LoginResponse login(LoginRequest request) {
+    /** Resultado do login/renovação: o corpo da resposta e o refresh token (cookie ou corpo). */
+    public record Authenticated(LoginResponse body, SessionService.Started session) {
+    }
+
+    public Authenticated login(LoginRequest request, String userAgent) {
         String email = normalizeEmail(request.email());
         User user = users.findByEmail(email).orElse(null);
 
@@ -218,7 +224,34 @@ public class AuthService {
         user.setLastLoginAt(now);
         users.save(user);
 
-        return new LoginResponse(jwt.createToken(user), jwt.expiresInSeconds(), toResponse(user));
+        SessionService.Started session = sessions.start(user.getId(), Boolean.TRUE.equals(request.remember()), userAgent);
+        return authenticated(user, session);
+    }
+
+    /** Troca o refresh token por um novo acesso (e um novo refresh token). */
+    public Authenticated refresh(String rawRefresh, String userAgent) {
+        SessionService.Started session = sessions.rotate(rawRefresh, userAgent);
+        User user = users.findById(sessions.userIdOf(session.sessionId()))
+                .filter(u -> u.isActive() && u.isEmailVerified())
+                .orElse(null);
+        if (user == null) {
+            sessions.revoke(session.sessionId());
+            throw ApiException.unauthorized("Sessão expirada. Entre novamente.");
+        }
+        return authenticated(user, session);
+    }
+
+    public void logout(String rawRefresh, String sessionId) {
+        sessions.revokeByRefresh(rawRefresh);
+        if (sessionId != null) {
+            sessions.revoke(sessionId);
+        }
+    }
+
+    private Authenticated authenticated(User user, SessionService.Started session) {
+        LoginResponse body = new LoginResponse(jwt.createToken(user, session.sessionId()), jwt.expiresInSeconds(),
+                toResponse(user), session.refreshToken(), session.remember());
+        return new Authenticated(body, session);
     }
 
     public UserResponse me(String userId) {
@@ -280,9 +313,16 @@ public class AuthService {
                 .ifPresent(user -> {
                     tokens.deleteByUserIdAndType(user.getId(), AuthToken.Type.PASSWORD_RESET);
                     String raw = createToken(user.getId(), AuthToken.Type.PASSWORD_RESET, RESET_TOKEN_TTL);
+                    // A página de nova senha é servida pela própria API: funciona mesmo com o site fora do ar.
                     mail.sendPasswordReset(user.getEmail(), user.getName(),
-                            frontendUrl() + "/redefinir-senha?token=" + raw);
+                            apiUrl() + "/api/auth/nova-senha?token=" + raw);
                 });
+    }
+
+    public boolean isResetTokenValid(String rawToken) {
+        return tokens.findByTokenHashAndType(crypto.sha256(rawToken), AuthToken.Type.PASSWORD_RESET)
+                .filter(t -> t.getUsedAt() == null && t.getExpiresAt().isAfter(Instant.now()))
+                .isPresent();
     }
 
     public void resetPassword(String rawToken, String newPassword) {
@@ -301,6 +341,8 @@ public class AuthService {
         user.setUpdatedAt(Instant.now());
         users.save(user);
         tokens.deleteByUserIdAndType(user.getId(), AuthToken.Type.PASSWORD_RESET);
+        // Nova senha: encerra todas as sessões abertas (em qualquer aparelho).
+        sessions.revokeAll(user.getId(), null);
     }
 
     // =====================================================================

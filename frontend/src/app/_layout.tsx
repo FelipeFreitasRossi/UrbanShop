@@ -17,6 +17,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { SplashOverlay } from '../components/brand/SplashOverlay';
+import { CookieNotice } from '../components/legal/CookieNotice';
 import { BreakpointProvider } from '../hooks/useBreakpoint';
 import { FlyProvider } from '../motion/FlyLayer';
 import { AuthProvider } from '../state/auth';
@@ -110,6 +111,7 @@ function AppShell() {
           }}
         />
       ) : null}
+      {fontsReady && !showSplash ? <CookieNotice /> : null}
       {showSplash ? <SplashOverlay ready={fontsReady} onFinish={finishSplash} /> : null}
     </View>
   );

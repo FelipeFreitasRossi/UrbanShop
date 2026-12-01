@@ -2,6 +2,7 @@ import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { AuthLayout } from '../components/forms/AuthLayout';
+import { Checkbox } from '../components/forms/Checkbox';
 import { TextField } from '../components/forms/TextField';
 import { Button } from '../components/ui/Button';
 import { UText } from '../components/ui/UText';
@@ -28,6 +29,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [loading, setLoading] = useState(false);
   const [unverified, setUnverified] = useState(false);
@@ -43,7 +45,7 @@ export default function LoginPage() {
     setLoading(true);
     setUnverified(false);
     try {
-      await login(email, password);
+      await login(email, password, remember);
       // Só aceita redirecionar para páginas internas do próprio app.
       const redirect =
         typeof params.redirect === 'string' && params.redirect.startsWith('/') ? params.redirect : '/perfil';
@@ -140,13 +142,18 @@ export default function LoginPage() {
         onSubmitEditing={submit}
       />
 
-      <Link href="/recuperar-senha" asChild>
-        <Pressable accessibilityRole="link" style={styles.forgot}>
-          <UText variant="small" color={colors.gold}>
-            Esqueci minha senha
-          </UText>
-        </Pressable>
-      </Link>
+      <View style={styles.optionsRow}>
+        <Checkbox checked={remember} onChange={setRemember} accessibilityLabel="Manter conectado neste aparelho">
+          <UText variant="small">Manter conectado</UText>
+        </Checkbox>
+        <Link href="/recuperar-senha" asChild>
+          <Pressable accessibilityRole="link" style={styles.forgot}>
+            <UText variant="small" color={colors.gold}>
+              Esqueci minha senha
+            </UText>
+          </Pressable>
+        </Link>
+      </View>
 
       {errors.form ? (
         <View style={styles.formError} accessibilityLiveRegion="polite">
@@ -186,7 +193,8 @@ const useStyles = makeStyles((colors) => ({
     borderColor: colors.goldLine,
     backgroundColor: colors.goldSoft,
   },
-  forgot: { alignSelf: 'flex-end', paddingVertical: 4, marginTop: -spacing.sm },
+  optionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap', marginTop: -spacing.xs },
+  forgot: { paddingVertical: 4 },
   formError: {
     gap: 6,
     padding: spacing.md,

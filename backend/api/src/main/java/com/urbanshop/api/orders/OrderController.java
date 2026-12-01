@@ -34,8 +34,8 @@ public class OrderController {
 
     /** Confere preços, frete e estoque antes de fechar o pedido. */
     @PostMapping("/quote")
-    public QuoteResponse quote(@Valid @RequestBody QuoteRequest request) {
-        return orders.quote(request.items());
+    public QuoteResponse quote(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody QuoteRequest request) {
+        return orders.quote(jwt == null ? null : jwt.getSubject(), request);
     }
 
     @PostMapping

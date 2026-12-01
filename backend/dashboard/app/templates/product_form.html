@@ -68,12 +68,18 @@
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>Tamanhos e cores</h2></div>
+        <div class="card-head"><h2>Tamanhos e estoque</h2><span class="dim small" data-stock-total></span></div>
         <div class="field {{ 'has-error' if errors.sizes }}">
-          <span class="sr-only">Tamanhos</span>
+          <p class="hint">Digite a quantidade de cada tamanho que você vende. Deixe vazio o tamanho que não existe; 0 = esgotado.</p>
+          {% set sbs = form.stock_by_size or {} %}
           {% for group, sizes in size_groups.items() %}
-          <div class="chips size-group" data-size-group="{{ group }}">
-            {% for s in sizes %}<label class="chip"><input type="checkbox" name="sizes" value="{{ s }}" {{ 'checked' if s in (form.sizes or []) }}><span>{{ s }}</span></label>{% endfor %}
+          <div class="stock-grid size-group" data-size-group="{{ group }}">
+            {% for s in sizes %}
+            <label class="stock-cell">
+              <span>{{ s }}</span>
+              <input type="number" name="stock_{{ s }}" min="0" max="100000" inputmode="numeric" placeholder="—" value="{{ sbs.get(s, '') }}" data-stock-input aria-label="Estoque do tamanho {{ s }}">
+            </label>
+            {% endfor %}
           </div>
           {% endfor %}
           {{ field_error(errors, 'sizes') }}
@@ -108,11 +114,6 @@
           {{ field_error(errors, 'promo_price') }}
         </div>
         <div class="row">
-          <div class="field {{ 'has-error' if errors.stock }}">
-            <label for="stock">Estoque</label>
-            <input id="stock" name="stock" type="number" min="0" max="100000" value="{{ form.stock if form.stock is not none else 0 }}">
-            {{ field_error(errors, 'stock') }}
-          </div>
           <div class="field {{ 'has-error' if errors.sku }}">
             <label for="sku">SKU</label>
             <input id="sku" name="sku" type="text" maxlength="40" value="{{ form.sku or '' }}" placeholder="automático">

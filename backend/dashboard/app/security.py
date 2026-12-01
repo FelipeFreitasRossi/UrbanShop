@@ -127,6 +127,7 @@ def start_session(request: Request, admin: dict) -> None:
             "admin_id": str(admin["_id"]),
             "csrf": secrets.token_urlsafe(32),
             "auth_at": int(time.time()),
+            "sv": int(admin.get("sessionVersion", 0)),
         }
     )
 
@@ -137,6 +138,34 @@ def end_session(request: Request) -> None:
 
 class LoginRequired(Exception):
     """Lançada quando a página exige login; o main.py redireciona para /login."""
+
+
+class PasswordChangeRequired(Exception):
+    """Senha provisória (criada pelo dono na página Equipe): precisa trocar antes de usar o painel."""
+
+
+ROLES = {"OWNER": "Dono", "STAFF": "Equipe"}
+# Páginas liberadas enquanto a senha provisória não foi trocada.
+_ALLOWED_WITH_TEMP_PASSWORD = ("/conta", "/logout")
+
+
+def begin_two_factor(request: Request, admin: dict) -> None:
+    """Senha certa, falta o código do app autenticador."""
+    request.session.clear()
+    request.session.update(
+        {"pending_admin": str(admin["_id"]), "pending_at": int(time.time()), "pending_tries": 0,
+         "csrf": secrets.token_urlsafe(32)}
+    )
+
+
+async def pending_admin(request: Request) -> dict | None:
+    admin_id = request.session.get("pending_admin")
+    if not admin_id or time.time() - int(request.session.get("pending_at", 0)) > 300:
+        return None
+    try:
+        return await get_db()[ADMINS].find_one({"_id": ObjectId(admin_id), "active": {"$ne": False}})
+    except (InvalidId, TypeError):
+        return None
 
 
 async def current_admin(request: Request) -> dict:
@@ -150,10 +179,25 @@ async def current_admin(request: Request) -> dict:
     except (InvalidId, TypeError):
         request.session.clear()
         raise LoginRequired() from None
-    admin = await get_db()[ADMINS].find_one({"_id": oid}, {"passwordHash": 0})
+    admin = await get_db()[ADMINS].find_one({"_id": oid}, {"passwordHash": 0, "totpSecret": 0, "recoveryCodes": 0})
     if admin is None or not admin.get("active", True):
         request.session.clear()
         raise LoginRequired()
+    # Sessões antigas (antes de uma troca de senha ou desativação) deixam de valer.
+    if int(admin.get("sessionVersion", 0)) != int(request.session.get("sv", 0)):
+        request.session.clear()
+        raise LoginRequired()
+    admin.setdefault("role", "OWNER")
+    if admin.get("mustChangePassword") and not request.url.path.startswith(_ALLOWED_WITH_TEMP_PASSWORD):
+        raise PasswordChangeRequired()
+    return admin
+
+
+async def owner_required(request: Request) -> dict:
+    """Páginas só do dono (Equipe, Frete, Registro de atividades)."""
+    admin = await current_admin(request)
+    if admin.get("role", "OWNER") != "OWNER":
+        raise HTTPException(status_code=403, detail="Só o dono da loja pode acessar esta página.")
     return admin
 
 

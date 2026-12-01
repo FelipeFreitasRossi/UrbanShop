@@ -66,13 +66,13 @@ export const CATEGORIES: Category[] = [
 
 export const getCategory = (slug?: string) => CATEGORIES.find((c) => c.slug === slug);
 
-export type NavItem = { label: string; href: string; highlight?: boolean };
+export type NavItem = { label: string; href: string; highlight?: boolean; /** Abre o menu ampliado no computador. */ mega?: boolean };
 
 /** Links do header desktop, na ordem pedida. */
 export const MAIN_NAV: NavItem[] = [
   { label: 'Início', href: '/' },
-  { label: 'Masculino', href: '/masculino' },
-  { label: 'Feminino', href: '/feminino' },
+  { label: 'Masculino', href: '/masculino', mega: true },
+  { label: 'Feminino', href: '/feminino', mega: true },
   ...CATEGORIES.map((c) => ({ label: c.label, href: `/categoria/${c.slug}` })),
   { label: 'Ofertas', href: '/ofertas', highlight: true },
 ];

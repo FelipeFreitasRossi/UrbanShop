@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Resgates do Urban Club{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow"><a href="/recompensas" class="dim">Urban Club</a> /</div><h1>Resgates</h1>
+  <p class="dim small">Brindes e experiências esperam a loja combinar a entrega com o cliente. Descontos e frete grátis viram cupom na hora.</p></div>
+</div>
+<nav class="tabs" aria-label="Situação">
+  {% for key, label in STATUS.items() %}
+  <a href="/recompensas/resgates?situacao={{ key }}" class="{{ 'active' if tab == key }}">{{ label }} <span>{{ counts.get(key, 0) }}</span></a>
+  {% endfor %}
+  <a href="/recompensas/resgates?situacao=todos" class="{{ 'active' if tab == 'todos' }}">Todos</a>
+</nav>
+<div class="card">
+{% if items %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Recompensa</th><th>Cliente</th><th>Pontos</th><th>Cupom</th><th>Situação</th><th>Data</th><th></th></tr></thead>
+    <tbody>
+    {% for r in items %}
+      <tr>
+        <td><b>{{ r.rewardTitle }}</b></td>
+        <td>{{ r.customerName }}<div class="dim small">{{ r.customerEmail }}</div></td>
+        <td>{{ r.points }}</td>
+        <td>{% if r.couponCode %}<span class="mono">{{ r.couponCode }}</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+        <td><span class="badge {{ 'gold' if r.status == 'PENDING' else ('ok' if r.status in ('DONE', 'ISSUED') else '') }}">{{ STATUS.get(r.status, r.status) }}</span></td>
+        <td>{{ r.createdAt | br_date(true) }}</td>
+        <td class="right">
+          {% if r.status == 'PENDING' %}
+          <form method="post" action="/recompensas/resgates/{{ r._id }}/entregue" class="inline">{{ csrf_input(csrf) }}
+            <button class="btn btn-sm btn-gold" type="submit">{{ icon('check') }} Entregue</button></form>
+          <form method="post" action="/recompensas/resgates/{{ r._id }}/cancelar" class="inline" data-confirm="Cancelar e devolver {{ r.points }} pontos ao cliente?">{{ csrf_input(csrf) }}
+            <button class="btn btn-sm" type="submit">Cancelar</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% else %}
+  <div class="empty"><b>Nada por aqui</b><span>Quando um cliente trocar pontos por uma recompensa, o resgate aparece nesta lista.</span></div>
+{% endif %}
+</div>
+{% endblock %}

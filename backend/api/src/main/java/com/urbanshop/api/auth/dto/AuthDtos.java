@@ -98,7 +98,13 @@ public final class AuthDtos {
 
     public record LoginRequest(
             @NotBlank(message = "Informe seu e-mail.") @Email(message = "Informe um e-mail válido.") String email,
-            @NotBlank(message = "Informe sua senha.") @Size(max = 72) String password) {
+            @NotBlank(message = "Informe sua senha.") @Size(max = 72) String password,
+            /** "Lembrar de mim": sessão de 30 dias (sem marcar, 12 horas). */
+            Boolean remember) {
+    }
+
+    /** No celular o refresh token vai no corpo; no navegador ele fica num cookie HttpOnly. */
+    public record RefreshRequest(@Size(max = 200) String refreshToken) {
     }
 
     public record EmailRequest(
@@ -140,9 +146,17 @@ public final class AuthDtos {
             LocalDate birthDate,
             boolean emailVerified,
             List<String> roles,
-            List<AddressResponse> addresses) {
+            List<AddressResponse> addresses,
+            /** Consentimentos (LGPD) que o cliente pode mudar em "Privacidade". */
+            boolean marketing,
+            boolean birthdayCampaigns) {
     }
 
-    public record LoginResponse(String accessToken, long expiresIn, UserResponse user) {
+    /**
+     * refreshToken só é enviado no corpo para o app de celular (guardado no armazenamento seguro).
+     * No navegador ele vai num cookie HttpOnly, que o JavaScript não consegue ler.
+     */
+    public record LoginResponse(String accessToken, long expiresIn, UserResponse user, String refreshToken,
+            boolean remember) {
     }
 }

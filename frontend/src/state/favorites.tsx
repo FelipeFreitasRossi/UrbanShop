@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useMemo } from 'react';
 import type { Product } from '../types/product';
 import { useAuth } from './auth';
+import { useAccountSync } from './useAccountSync';
 import { usePersistentState } from './usePersistentState';
+import { saveFavorites } from '../services/userState';
 
 /**
  * Favoritos (lista de desejos) — somente para clientes cadastrados.
- * Ficam salvos no aparelho, separados por conta. Na etapa de produtos
- * passam a ser sincronizados com a conta pela API.
+ * Ficam salvos no aparelho (separados por conta) e sincronizados com a conta pela API.
  */
 export type FavoriteItem = Pick<
   Product,
@@ -28,10 +29,24 @@ const FavoritesContext = createContext<FavoritesContextValue | null>(null);
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [items, setItems] = usePersistentState<FavoriteItem[]>(
+  const [items, setItems, ready] = usePersistentState<FavoriteItem[]>(
     user ? `urbanshop.favorites.${user.id}` : null,
     [],
   );
+
+  // Favoritos iguais no celular e no computador (salvos na conta).
+  useAccountSync<FavoriteItem>({
+    userId: user?.id ?? null,
+    ready,
+    items,
+    setItems,
+    pick: (state) => state.favorites ?? [],
+    merge: (local, server) => {
+      const seen = new Set<string>();
+      return [...local, ...server].filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true))).slice(0, 200);
+    },
+    save: saveFavorites,
+  });
 
   const isFavorite = useCallback((id: string) => items.some((i) => i.id === id), [items]);
 

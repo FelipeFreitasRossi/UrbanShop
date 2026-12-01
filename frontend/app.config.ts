@@ -27,6 +27,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'UrbanShop',
     slug: 'urbanshop',
     scheme: 'urbanshop',
+    version: config.version ?? '1.0.0',
+    // Identificador nas lojas (Google Play / App Store). Troque pelo domínio da empresa antes de publicar.
+    ios: {
+      ...config.ios,
+      bundleIdentifier: process.env.APP_ID ?? 'com.urbanshop.app',
+      supportsTablet: true,
+    },
+    android: {
+      ...config.android,
+      package: process.env.APP_ID ?? 'com.urbanshop.app',
+    },
     // 'automatic' permite a opção "Seguir o sistema" em Configurações.
     userInterfaceStyle: 'automatic',
     backgroundColor: '#000000',

@@ -31,6 +31,7 @@ import com.urbanshop.api.addresses.Address;
 import com.urbanshop.api.addresses.AddressRepository;
 import com.urbanshop.api.common.error.ApiException;
 import com.urbanshop.api.config.AppProperties;
+import com.urbanshop.api.coupons.CouponService;
 import com.urbanshop.api.notifications.MailService;
 import com.urbanshop.api.orders.OrderDtos.AddressSnapshot;
 import com.urbanshop.api.orders.OrderDtos.CreateOrderRequest;
@@ -39,10 +40,12 @@ import com.urbanshop.api.orders.OrderDtos.OrderItem;
 import com.urbanshop.api.orders.OrderDtos.OrderResponse;
 import com.urbanshop.api.orders.OrderDtos.OrderSummary;
 import com.urbanshop.api.orders.OrderDtos.QuoteItem;
+import com.urbanshop.api.orders.OrderDtos.QuoteRequest;
 import com.urbanshop.api.orders.OrderDtos.QuoteResponse;
 import com.urbanshop.api.orders.OrderDtos.StatusEvent;
 import com.urbanshop.api.orders.OrderDtos.Tracking;
 import com.urbanshop.api.payments.MercadoPagoClient;
+import com.urbanshop.api.shipping.ShippingService;
 import com.urbanshop.api.users.User;
 import com.urbanshop.api.users.UserRepository;
 
@@ -71,15 +74,14 @@ public class OrderService {
     private final String frontendUrl;
     private final String dashboardUrl;
     private final String storeEmail;
-    private final long shippingCents;
-    private final long freeShippingFromCents;
+    private final ShippingService shipping;
+    private final CouponService coupons;
 
     public OrderService(MongoTemplate mongo, UserRepository users, AddressRepository addresses, MailService mail,
             MercadoPagoClient mercadoPago, PlatformTransactionManager transactionManager, AppProperties properties,
+            ShippingService shipping, CouponService coupons,
             @Value("${app.dashboard-url:http://localhost:8000}") String dashboardUrl,
-            @Value("${app.orders.notify-email:}") String storeEmail,
-            @Value("${app.shipping.flat-cents:2490}") long shippingCents,
-            @Value("${app.shipping.free-from-cents:29900}") long freeShippingFromCents) {
+            @Value("${app.orders.notify-email:}") String storeEmail) {
         this.mongo = mongo;
         this.users = users;
         this.addresses = addresses;
@@ -89,20 +91,66 @@ public class OrderService {
         this.frontendUrl = trimSlash(properties.frontendUrl());
         this.dashboardUrl = trimSlash(dashboardUrl);
         this.storeEmail = storeEmail == null ? "" : storeEmail.trim();
-        this.shippingCents = Math.max(0, shippingCents);
-        this.freeShippingFromCents = Math.max(0, freeShippingFromCents);
+        this.shipping = shipping;
+        this.coupons = coupons;
     }
 
     // ------------------------------------------------------------------ cálculo
 
-    private record Line(String productId, String size, int quantity, Document product, long unitCents, int available,
-            String problem) {
+    private record Line(String productId, String size, String color, int quantity, Document product, long unitCents,
+            int available, String problem) {
     }
 
-    private record Priced(List<Line> lines, long subtotalCents, long shippingCents, boolean ok) {
+    private record Priced(List<Line> lines, long subtotalCents, boolean ok) {
+    }
+
+    /** Valores finais: produtos − desconto do cupom + frete da região do endereço. */
+    private record Totals(long subtotalCents, long discountCents, long shippingCents, ShippingService.Quote shipping,
+            CouponService.Applied coupon, String couponError) {
         long totalCents() {
-            return subtotalCents + shippingCents;
+            return Math.max(0, subtotalCents - discountCents) + shippingCents;
         }
+    }
+
+    /**
+     * Aplica cupom e frete. Na simulação (strict=false) um cupom inválido só gera a mensagem;
+     * ao fechar o pedido (strict=true) ele impede a compra, para o cliente não pagar sem o desconto esperado.
+     */
+    private Totals totals(Priced priced, String userId, String uf, String couponCode, boolean strict) {
+        long subtotal = priced.subtotalCents();
+        CouponService.Applied coupon = null;
+        String couponError = null;
+        if (couponCode != null && !couponCode.isBlank() && subtotal > 0) {
+            try {
+                coupon = coupons.validate(couponCode, userId, subtotal);
+            } catch (ApiException e) {
+                if (strict) {
+                    throw e;
+                }
+                couponError = e.getMessage();
+            }
+        }
+        long discount = coupon == null ? 0 : Math.min(subtotal, coupon.discountCents());
+        ShippingService.Quote quote = shipping.quote(uf, subtotal - discount);
+        long freight = coupon != null && coupon.freeShipping() ? 0 : quote.priceCents();
+        return new Totals(subtotal, discount, freight, quote, coupon, couponError);
+    }
+
+    /** UF do endereço escolhido (ou do principal). Sem endereço, usa a tabela padrão. */
+    private String ufFor(String userId, String addressId) {
+        if (userId == null) {
+            return null;
+        }
+        List<Address> list = addresses.findByUserIdOrderByCreatedAtAsc(userId);
+        if (list.isEmpty()) {
+            return null;
+        }
+        Address chosen = addressId == null || addressId.isBlank() ? null
+                : list.stream().filter(a -> addressId.equals(a.getId())).findFirst().orElse(null);
+        if (chosen == null) {
+            chosen = list.stream().filter(Address::isDefault).findFirst().orElse(list.get(0));
+        }
+        return chosen.getState();
     }
 
     private Priced price(List<ItemRequest> requested) {
@@ -110,10 +158,11 @@ public class OrderService {
         Map<String, ItemRequest> merged = new LinkedHashMap<>();
         for (ItemRequest item : requested) {
             String size = item.size() == null || item.size().isBlank() ? null : item.size().trim();
-            String key = item.productId() + "::" + size;
+            String color = item.color() == null || item.color().isBlank() ? null : item.color().trim();
+            String key = item.productId() + "::" + size + "::" + color;
             ItemRequest previous = merged.get(key);
             int quantity = Math.min(10, item.quantity() + (previous == null ? 0 : previous.quantity()));
-            merged.put(key, new ItemRequest(item.productId(), size, quantity));
+            merged.put(key, new ItemRequest(item.productId(), size, color, quantity));
         }
 
         List<ObjectId> ids = merged.values().stream()
@@ -136,18 +185,26 @@ public class OrderService {
         for (ItemRequest item : merged.values()) {
             Document p = products.get(item.productId());
             if (p == null) {
-                lines.add(new Line(item.productId(), item.size(), item.quantity(), null, 0, 0, "Produto indisponível."));
+                lines.add(new Line(item.productId(), item.size(), item.color(), item.quantity(), null, 0, 0,
+                        "Produto indisponível."));
                 ok = false;
                 continue;
             }
-            int stock = (int) number(p.get("stock"));
+            int stock = availableStock(p, item.size());
             long unit = Boolean.TRUE.equals(p.get("onSale")) && p.get("promoPriceCents") instanceof Number promo
                     ? promo.longValue()
                     : number(p.get("priceCents"));
             List<String> sizes = strings(p.get("sizes"));
             String problem = null;
+            List<String> colorNames = colorNames(p);
+            String color = item.color();
+            if (color == null && colorNames.size() == 1) {
+                color = colorNames.get(0);
+            }
             if (!sizes.isEmpty() && (item.size() == null || !sizes.contains(item.size()))) {
                 problem = "Escolha um tamanho disponível.";
+            } else if (color != null && !colorNames.isEmpty() && !colorNames.contains(color)) {
+                problem = "Escolha uma cor disponível.";
             } else if (stock <= 0) {
                 problem = "Esgotado.";
             } else if (item.quantity() > stock) {
@@ -160,26 +217,31 @@ public class OrderService {
             } else {
                 subtotal += unit * item.quantity();
             }
-            lines.add(new Line(item.productId(), item.size(), item.quantity(), p, unit, Math.max(0, stock), problem));
+            lines.add(new Line(item.productId(), item.size(), color, item.quantity(), p, unit, Math.max(0, stock), problem));
         }
-        long shipping = subtotal == 0 || subtotal >= freeShippingFromCents ? 0 : shippingCents;
-        return new Priced(lines, subtotal, shipping, ok && !lines.isEmpty());
+        return new Priced(lines, subtotal, ok && !lines.isEmpty());
     }
 
-    public QuoteResponse quote(List<ItemRequest> items) {
-        Priced priced = price(items);
+    public QuoteResponse quote(String userId, QuoteRequest request) {
+        Priced priced = price(request.items());
+        String uf = ufFor(userId, request.addressId());
+        Totals t = totals(priced, userId, uf, request.couponCode(), false);
         List<QuoteItem> out = priced.lines().stream().map(line -> new QuoteItem(
                 line.productId(),
                 line.product() == null ? "Produto" : line.product().getString("name"),
                 line.product() == null ? null : first(strings(line.product().get("images"))),
                 line.size(),
+                line.color(),
                 line.quantity(),
                 line.unitCents() / 100.0,
                 line.unitCents() * line.quantity() / 100.0,
                 line.available(),
                 line.problem())).toList();
-        return new QuoteResponse(out, priced.subtotalCents() / 100.0, priced.shippingCents() / 100.0,
-                priced.totalCents() / 100.0, freeShippingFromCents / 100.0, priced.ok());
+        return new QuoteResponse(out, t.subtotalCents() / 100.0, t.discountCents() / 100.0, t.shippingCents() / 100.0,
+                t.totalCents() / 100.0, t.shipping().freeFromCents() / 100.0, priced.ok(),
+                t.coupon() == null ? null : t.coupon().code(), t.coupon() == null ? null : t.coupon().label(),
+                t.couponError(), uf != null, t.shipping().minDays(), t.shipping().maxDays(),
+                t.shipping().deliveryText());
     }
 
     // ------------------------------------------------------------------ criar
@@ -207,6 +269,7 @@ public class OrderService {
         boolean onlinePayment = mercadoPago.configured();
         Document order = transaction.execute(status -> {
             Priced priced = price(request.items());
+            Totals totals = totals(priced, userId, address.getState(), request.couponCode(), true);
             if (!priced.ok()) {
                 Line bad = priced.lines().stream().filter(l -> l.problem() != null).findFirst().orElse(null);
                 String name = bad == null || bad.product() == null ? "Um item" : "“" + bad.product().getString("name") + "”";
@@ -214,18 +277,29 @@ public class OrderService {
                         name + ": " + (bad == null ? "indisponível." : bad.problem()) + " Revise sua sacola.");
             }
 
-            // Reserva o estoque (só baixa se ainda houver unidades suficientes).
+            // Reserva o estoque (só baixa se ainda houver unidades suficientes NAQUELE tamanho).
             for (Line line : priced.lines()) {
-                UpdateResult result = mongo.updateFirst(
-                        new Query(Criteria.where("_id").is(new ObjectId(line.productId()))
-                                .and("status").is("PUBLISHED")
-                                .and("stock").gte(line.quantity())),
-                        new Update().inc("stock", -line.quantity()).currentDate("updatedAt"),
-                        PRODUCTS);
+                Criteria where = Criteria.where("_id").is(new ObjectId(line.productId()))
+                        .and("status").is("PUBLISHED")
+                        .and("stock").gte(line.quantity());
+                Update update = new Update().inc("stock", -line.quantity()).currentDate("updatedAt");
+                if (hasSizeStock(line.product(), line.size())) {
+                    where = where.and("stockBySize." + line.size()).gte(line.quantity());
+                    update = update.inc("stockBySize." + line.size(), -line.quantity());
+                }
+                UpdateResult result = mongo.updateFirst(new Query(where), update, PRODUCTS);
                 if (result.getModifiedCount() == 0) {
                     throw new ApiException(HttpStatus.CONFLICT,
                             "“" + line.product().getString("name") + "” acabou de esgotar. Revise sua sacola.");
                 }
+            }
+
+            Document couponDoc = null;
+            if (totals.coupon() != null) {
+                CouponService.Applied c = totals.coupon();
+                coupons.consume(c.code(), userId, coupons.oneUsePerCustomer(c.code()));
+                couponDoc = new Document("code", c.code()).append("type", c.type()).append("label", c.label())
+                        .append("discountCents", totals.discountCents()).append("freeShipping", c.freeShipping());
             }
 
             Date now = new Date();
@@ -236,6 +310,7 @@ public class OrderService {
                         .append("name", line.product().getString("name"))
                         .append("image", first(strings(line.product().get("images"))))
                         .append("size", line.size())
+                        .append("color", line.color())
                         .append("quantity", line.quantity())
                         .append("unitPriceCents", line.unitCents())
                         .append("totalCents", line.unitCents() * line.quantity()));
@@ -245,9 +320,14 @@ public class OrderService {
                     .append("userId", userId)
                     .append("customer", new Document("name", user.getName()).append("email", user.getEmail()))
                     .append("items", items)
-                    .append("subtotalCents", priced.subtotalCents())
-                    .append("shippingCents", priced.shippingCents())
-                    .append("totalCents", priced.totalCents())
+                    .append("subtotalCents", totals.subtotalCents())
+                    .append("discountCents", totals.discountCents())
+                    .append("coupon", couponDoc)
+                    .append("shippingCents", totals.shippingCents())
+                    .append("shippingEstimate", new Document("region", totals.shipping().region())
+                            .append("minDays", totals.shipping().minDays())
+                            .append("maxDays", totals.shipping().maxDays()))
+                    .append("totalCents", totals.totalCents())
                     .append("shippingAddress", new Document("label", address.getLabel())
                             .append("zipCode", address.getZipCode())
                             .append("street", address.getStreet())
@@ -328,7 +408,8 @@ public class OrderService {
     private OrderResponse toResponse(Document d) {
         List<OrderItem> items = documents(d.get("items")).stream().map(i -> new OrderItem(
                 i.getString("productId"), i.getString("slug"), i.getString("name"), i.getString("image"),
-                i.getString("size"), (int) number(i.get("quantity")), number(i.get("unitPriceCents")) / 100.0,
+                i.getString("size"), i.getString("color"), (int) number(i.get("quantity")),
+                number(i.get("unitPriceCents")) / 100.0,
                 number(i.get("totalCents")) / 100.0)).toList();
 
         Document a = d.get("shippingAddress") instanceof Document doc ? doc : new Document();
@@ -345,10 +426,16 @@ public class OrderService {
             tracking = new Tracking(t.getString("carrier"), t.getString("code"), t.getString("url"));
         }
         Document payment = d.get("payment") instanceof Document p ? p : new Document();
+        Document coupon = d.get("coupon") instanceof Document c ? c : null;
+        Document estimate = d.get("shippingEstimate") instanceof Document e ? e : null;
+        String deliveryText = estimate == null ? null
+                : new ShippingService.Quote(estimate.getString("region"), 0, (int) number(estimate.get("minDays")),
+                        (int) number(estimate.get("maxDays")), false, 0).deliveryText();
 
         return new OrderResponse(d.getString("number"), d.getString("status"), iso(d.get("createdAt")),
                 iso(d.get("updatedAt")), items, number(d.get("subtotalCents")) / 100.0,
-                number(d.get("shippingCents")) / 100.0, number(d.get("totalCents")) / 100.0,
+                number(d.get("discountCents")) / 100.0, coupon == null ? null : coupon.getString("code"),
+                number(d.get("shippingCents")) / 100.0, deliveryText, number(d.get("totalCents")) / 100.0,
                 payment.getString("method"), payment.getString("status"), payment.getString("paidWith"),
                 address, history, tracking, d.getString("notes"));
     }
@@ -359,6 +446,27 @@ public class OrderService {
             code.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));
         }
         return "URB-" + LocalDate.now(ZoneOffset.ofHours(-3)).format(DateTimeFormatter.ofPattern("yyMMdd")) + "-" + code;
+    }
+
+    private static List<String> colorNames(Document product) {
+        if (!(product.get("colors") instanceof List<?> list)) {
+            return List.of();
+        }
+        return list.stream().filter(Document.class::isInstance).map(Document.class::cast)
+                .map(c -> c.getString("name")).filter(java.util.Objects::nonNull).toList();
+    }
+
+    /** Estoque do tamanho escolhido (produtos antigos, sem estoque por tamanho, usam o total). */
+    static int availableStock(Document product, String size) {
+        if (hasSizeStock(product, size)) {
+            return (int) number(((Document) product.get("stockBySize")).get(size));
+        }
+        return (int) number(product.get("stock"));
+    }
+
+    static boolean hasSizeStock(Document product, String size) {
+        return size != null && !size.contains(".") && !size.startsWith("$")
+                && product.get("stockBySize") instanceof Document bySize && bySize.containsKey(size);
     }
 
     private static long number(Object value) {

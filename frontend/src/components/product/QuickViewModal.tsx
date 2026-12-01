@@ -36,6 +36,7 @@ import { Button } from '../ui/Button';
 import { UText } from '../ui/UText';
 import { onDark } from '../../theme/palettes';
 import { makeStyles, useColors } from '../../theme/ThemeProvider';
+import { SizePicker, stockFor } from './SizePicker';
 
 type QuickViewModalProps = {
   product: QuickViewProduct;
@@ -255,7 +256,7 @@ function Details({
       unitPrice,
       size,
       quantity: 1,
-      maxQuantity: Math.max(1, Math.min(10, product.stock ?? 1)),
+      maxQuantity: Math.max(1, Math.min(10, stockFor(product, size))),
     });
     onClose();
     // Add to Cart Animation: a foto voa até a sacola depois que o popup fecha.
@@ -311,27 +312,15 @@ function Details({
       ) : null}
 
       {product.sizes && product.sizes.length > 0 ? (
-        <View>
-          <UText variant="label" style={styles.groupLabel}>
-            Tamanho{size ? ` · ${size}` : ''}
-          </UText>
-          <View style={styles.chips}>
-            {product.sizes.map((s) => (
-              <Pressable
-                key={s}
-                onPress={() => {
-                  setSize(s);
-                  setSizeError(null);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: s === size }}
-                style={[styles.size, s === size && styles.sizeActive]}
-              >
-                <UText style={[styles.sizeText, s === size && { color: colors.black }]}>{s}</UText>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+        <SizePicker
+          sizes={product.sizes}
+          stockBySize={product.stockBySize}
+          value={size}
+          onChange={(s) => {
+            setSize(s);
+            setSizeError(null);
+          }}
+        />
       ) : null}
 
       {product.colors && product.colors.length > 0 ? (

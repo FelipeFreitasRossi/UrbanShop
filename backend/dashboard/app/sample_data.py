@@ -80,6 +80,19 @@ _ITEMS = [
 ]
 
 
+def _split_stock(total: int, sizes: list[str], seed: int) -> dict[str, int]:
+    """Divide o estoque de exemplo entre os tamanhos (mais nos tamanhos do meio, como numa loja real)."""
+    if not sizes:
+        return {}
+    weights = [1 + min(i, len(sizes) - 1 - i) for i in range(len(sizes))]
+    share = [total * w // sum(weights) for w in weights]
+    share[len(sizes) // 2] += total - sum(share)
+    if seed % 4 == 0 and len(sizes) > 2:  # alguns exemplos com um tamanho esgotado
+        share[len(sizes) // 2] += share[-1]
+        share[-1] = 0
+    return dict(zip(sizes, share))
+
+
 def _slug(name: str) -> str:
     from .catalog import slugify
 
@@ -106,6 +119,7 @@ def sample_products() -> list[dict]:
                 "effectivePriceCents": promo or price,
                 "featured": featured,
                 "stock": stock,
+                "stockBySize": _split_stock(stock, list(sizes), i),
                 "sku": f"URB-EX-{i + 1:03d}",
                 "sizes": list(sizes),
                 "colors": [{"name": n, "hex": h} for n, h in colors],

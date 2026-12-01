@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from .catalog import money_br
@@ -24,7 +24,7 @@ from .orders import (
     change_status,
     clean_tracking,
 )
-from .security import audit, current_admin, verify_csrf
+from .security import audit, current_admin, owner_required, verify_csrf
 from .web import flash, read_form, redirect, render
 
 router = APIRouter(prefix="/vendas")
@@ -75,6 +75,43 @@ async def list_orders(request: Request, admin: dict = Depends(current_admin)):
         orders=orders, total=total, page=page, pages=pages, status=status, search=search,
         counts=counts, open_count=sum(counts.get(s, 0) for s in OPEN), labels=STATUS_LABELS,
     )
+
+
+@router.get("/exportar.csv")
+async def export_csv(request: Request, admin: dict = Depends(owner_required)):
+    """Planilha de vendas (abre no Excel). Só o dono; fica registrado no Registro de atividades."""
+    import csv
+    import io
+    from datetime import datetime, timedelta, timezone
+
+    try:
+        days = max(1, min(366, int(request.query_params.get("dias", "90"))))
+    except ValueError:
+        days = 90
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    orders = await get_db()[ORDERS].find({"createdAt": {"$gte": since}}).sort("createdAt", -1).to_list(20000)
+
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["Pedido", "Data", "Situação", "Cliente", "E-mail", "Cidade", "UF", "Itens", "Produtos (R$)",
+                "Desconto (R$)", "Cupom", "Frete (R$)", "Total (R$)", "Pagamento"])
+    br = lambda cents: f"{(cents or 0) / 100:.2f}".replace(".", ",")  # noqa: E731
+    for o in orders:
+        c = o.get("customer") or {}
+        a = o.get("shippingAddress") or {}
+        created = o.get("createdAt")
+        w.writerow([
+            o.get("number"), created.strftime("%d/%m/%Y %H:%M") if created else "",
+            STATUS_LABELS.get(o.get("status"), o.get("status")), c.get("name") or "", c.get("email") or "",
+            a.get("city") or "", a.get("state") or "", sum(int(i.get("quantity", 0)) for i in o.get("items", [])),
+            br(o.get("subtotalCents")), br(o.get("discountCents")), (o.get("coupon") or {}).get("code") or "",
+            br(o.get("shippingCents")), br(o.get("totalCents")),
+            (o.get("payment") or {}).get("paidWith") or (o.get("payment") or {}).get("method") or "",
+        ])
+    await audit(admin, "vendas.exportar", f"{days} dias", f"{len(orders)} pedidos")
+    # BOM: o Excel reconhece os acentos.
+    return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="vendas-{days}d.csv"'})
 
 
 @router.get("/novos.json")

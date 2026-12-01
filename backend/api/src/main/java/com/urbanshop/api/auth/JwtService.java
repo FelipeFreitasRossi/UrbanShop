@@ -24,11 +24,11 @@ public class JwtService {
 
     public JwtService(JwtEncoder encoder, AppProperties properties) {
         this.encoder = encoder;
-        this.expiration = properties.jwt().expiration() == null ? Duration.ofHours(2) : properties.jwt().expiration();
+        this.expiration = properties.jwt().expiration() == null ? Duration.ofMinutes(15) : properties.jwt().expiration();
         this.issuer = properties.jwt().issuer() == null ? "urbanshop-api" : properties.jwt().issuer();
     }
 
-    public String createToken(User user) {
+    public String createToken(User user, String sessionId) {
         Instant now = Instant.now();
         List<String> roles = user.getRoles().stream().map(Enum::name).toList();
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -38,6 +38,7 @@ public class JwtService {
                 .subject(user.getId())
                 .claim("email", user.getEmail())
                 .claim("roles", roles)
+                .claim("sid", sessionId)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

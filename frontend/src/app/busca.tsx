@@ -6,6 +6,7 @@ import { Container } from '../components/layout/Container';
 import { Screen } from '../components/layout/Screen';
 import { Section } from '../components/layout/Section';
 import { ProductList } from '../components/product/ProductList';
+import { SearchSuggestions } from '../components/catalog/SearchSuggestions';
 import { UText } from '../components/ui/UText';
 import { CATEGORIES } from '../config/navigation';
 import { Reveal } from '../motion/Reveal';
@@ -66,6 +67,8 @@ export default function SearchPage() {
               ) : null}
             </View>
           </Reveal>
+
+          {text.trim() !== term ? <SearchSuggestions text={text} /> : null}
 
           {!term ? (
             <Reveal delay={160}>

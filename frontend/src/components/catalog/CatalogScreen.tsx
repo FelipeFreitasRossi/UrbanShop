@@ -12,7 +12,7 @@ import { Container } from '../layout/Container';
 import { useHeaderHeight } from '../layout/Header';
 import { Screen } from '../layout/Screen';
 import { Section } from '../layout/Section';
-import { ProductList } from '../product/ProductList';
+import { CatalogBrowser } from './CatalogBrowser';
 import { UText } from '../ui/UText';
 import { onDark } from '../../theme/palettes';
 import { OnDark, makeStyles } from '../../theme/ThemeProvider';
@@ -26,6 +26,11 @@ type CatalogScreenProps = {
   emptyMessage?: string;
 };
 
+/**
+ * Página de listagem (categoria, masculino, feminino, ofertas, novidades):
+ * banner com parallax e grade de produtos carregados da API.
+ * Com filtros (tamanho, preço, promoção), ordenação e "Carregar mais".
+ */
 export function CatalogScreen({
   title,
   eyebrow,
@@ -89,9 +94,9 @@ export function CatalogScreen({
 
       <Section tight>
         <Container>
-          <ProductList
-            query={query}
-            emptyTitle="Nenhum produto publicado ainda"
+          <CatalogBrowser
+            base={query}
+            allowCategory={!query.category}
             emptyMessage={emptyMessage ?? 'Assim que novas peças forem publicadas, elas aparecem aqui.'}
           />
         </Container>

@@ -16,6 +16,7 @@ import { formatPrice } from '../utils/format';
 import { useRequireAuth } from './authPrompt';
 import { useCart } from './cart';
 import type { QuickViewProduct } from './quickView';
+import { SizePicker, stockFor } from '../components/product/SizePicker';
 
 type QuickAddValue = {
   /** Abre o painel de compra rápida (pede cadastro se for visitante). */
@@ -75,14 +76,17 @@ function QuickAddContent({ initial, onClose }: { initial: QuickViewProduct; onCl
     product.promotionalPrice && product.promotionalPrice < product.price
       ? product.promotionalPrice
       : product.price;
-  const maxQty = Math.max(1, Math.min(10, stock));
+
 
   const [size, setSize] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
+  // Quantidade máxima segue o estoque do tamanho escolhido.
+  const maxQty = Math.max(1, Math.min(10, stockFor(product, size)));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (sizes.length === 1) setSize(sizes[0]);
+    if (sizes.length === 1 && stockFor(product, sizes[0]) > 0) setSize(sizes[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sizes]);
 
   const soldOut = request.status === 'success' && stock <= 0;
@@ -145,27 +149,16 @@ function QuickAddContent({ initial, onClose }: { initial: QuickViewProduct; onCl
       ) : null}
 
       {sizes.length > 0 ? (
-        <View>
-          <UText variant="label" style={styles.groupLabel}>
-            Tamanho{size ? ` · ${size}` : ''}
-          </UText>
-          <View style={styles.chips}>
-            {sizes.map((s) => (
-              <Pressable
-                key={s}
-                onPress={() => {
-                  setSize(s);
-                  setError(null);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: s === size }}
-                style={[styles.size, s === size && styles.sizeActive]}
-              >
-                <UText style={[styles.sizeText, s === size && { color: colors.black }]}>{s}</UText>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+        <SizePicker
+          sizes={sizes}
+          stockBySize={product.stockBySize}
+          value={size}
+          onChange={(s) => {
+            setSize(s);
+            setQty(1);
+            setError(null);
+          }}
+        />
       ) : null}
 
       <View style={styles.qtyRow}>

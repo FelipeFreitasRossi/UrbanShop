@@ -286,6 +286,24 @@ public class PaymentService {
         return orders.get(userId, number);
     }
 
+    /** Usado antes de cancelar um pedido vencido: se o Mercado Pago aprovou, confirma em vez de cancelar. */
+    public boolean approveIfPaid(Document order) {
+        if (!mercadoPago.configured()) {
+            return false;
+        }
+        try {
+            for (Map<String, Object> payment : mercadoPago.searchByReference(order.getString("number"))) {
+                if (tryApprove(order, payment)) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Não foi possível conferir o pagamento do pedido {}: {}", order.getString("number"), e.getMessage());
+            return true; // na dúvida, não cancela agora; tenta de novo na próxima rodada
+        }
+        return false;
+    }
+
     /** Notificação do Mercado Pago (produção, com endereço HTTPS público). */
     public void webhook(String type, String dataId, String signature, String requestId) {
         if (!"payment".equals(type) || dataId == null || !dataId.matches("[0-9]{1,20}")) {

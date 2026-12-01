@@ -3,7 +3,14 @@
 {% block content %}
 <div class="page-head">
   <div><div class="eyebrow">Urban Club</div><h1>Recompensas</h1><p class="dim small">O que o cliente pode trocar pelos pontos acumulados nas compras.</p></div>
-  <a class="btn btn-gold" href="/recompensas/nova">{{ icon('plus') }} Nova recompensa</a>
+  <div class="head-actions">
+    <a class="btn" href="/recompensas/resgates">{{ icon('gift') }} Resgates{% if pending %} <span class="badge gold">{{ pending }}</span>{% endif %}</a>
+    <a class="btn btn-gold" href="/recompensas/nova">{{ icon('plus') }} Nova recompensa</a>
+  </div>
+</div>
+<div class="card small dim" style="margin-bottom:16px">
+  <b style="color:var(--text)">Como os pontos funcionam:</b> cada R$ 1,00 em produtos (sem o frete) vale 1 ponto, creditado quando você marca o pedido como <b>Entregue</b>.
+  Multiplicador por nível: Basic 1×, Silver 1,25× (a partir de 1.000 pontos acumulados), Gold 1,5× (3.000), Black 2× (7.000).
 </div>
 {% if rewards %}
 <div class="rewards">

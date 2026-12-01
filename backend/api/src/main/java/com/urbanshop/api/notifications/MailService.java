@@ -69,6 +69,17 @@ public class MailService {
     }
 
     @Async
+    public void sendOrderExpired(String to, String name, String number, String link) {
+        send(to, "Pedido " + number + " cancelado por falta de pagamento",
+                layout("Seu pedido foi cancelado, " + escape(firstName(name)),
+                        "Não identificamos o pagamento do pedido <b>" + escape(number) + "</b> dentro do prazo, então ele foi "
+                                + "cancelado e as peças voltaram para a loja. Se ainda quiser, é só fazer um novo pedido.",
+                        "Ver a loja", link,
+                        "Se você já pagou, responda este e-mail que a gente resolve."),
+                "Pedido cancelado", link);
+    }
+
+    @Async
     public void sendPaymentApproved(String to, String name, String number, String total, String method, String link) {
         send(to, "Pagamento aprovado · Pedido " + number,
                 layout("Pagamento aprovado, " + escape(firstName(name)) + "!",

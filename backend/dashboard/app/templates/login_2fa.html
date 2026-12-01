@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Código de acesso{% endblock %}
+{% block public %}
+<main class="login">
+  <form class="card" method="post" action="/login/codigo" autocomplete="off">
+    <div class="brand"><b>Urban<span>Shop</span></b><small>Painel do lojista</small></div>
+    <h1>Verificação em duas etapas</h1>
+    <p class="dim small">Abra o app autenticador no celular e digite o código de 6 números da UrbanShop.</p>
+    {% for f in flashes %}<div class="flash {{ f.kind }}" role="status">{{ f.text }}</div>{% endfor %}
+    {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+    {{ csrf_input(csrf) }}
+    <div class="field">
+      <label for="code">Código</label>
+      <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus
+        style="font-size:22px;letter-spacing:.3em;text-align:center">
+    </div>
+    <button class="btn btn-gold" type="submit">Confirmar</button>
+    <p class="lock">Sem o celular? Digite um dos códigos de recuperação (ex.: ABCD-EFGH).</p>
+    <p class="lock"><a href="/login" class="dim">Voltar</a></p>
+  </form>
+</main>
+{% endblock %}

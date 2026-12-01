@@ -23,9 +23,15 @@
       <a href="/produtos" class="{{ 'active' if path.startswith('/produtos') }}">{{ icon('box') }} Produtos</a>
       <a href="/clientes" class="{{ 'active' if path.startswith('/clientes') }}">{{ icon('users') }} Clientes</a>
       <a href="/recompensas" class="{{ 'active' if path.startswith('/recompensas') }}">{{ icon('gift') }} Urban Club</a>
+      <a href="/avaliacoes" class="{{ 'active' if path.startswith('/avaliacoes') }}">{{ icon('star') }} Avaliações</a>
+      <a href="/cupons" class="{{ 'active' if path.startswith('/cupons') }}">{{ icon('tag') }} Cupons</a>
+      {% if admin.role != 'STAFF' %}
+      <a href="/frete" class="{{ 'active' if path.startswith('/frete') }}">{{ icon('truck') }} Frete</a>
+      <a href="/equipe" class="{{ 'active' if path.startswith('/equipe') }}">{{ icon('users') }} Equipe</a>
+      {% endif %}
     </nav>
     <div class="sidebar-foot">
-      <div class="who"><b>{{ admin.name }}</b>{{ admin.email }}</div>
+      <a class="who" href="/conta" title="Minha conta"><b>{{ admin.name }}</b>{{ admin.email }}{% if not admin.totpEnabled %}<small class="who-hint">{{ icon('lock') }} Ative a verificação em 2 etapas</small>{% endif %}</a>
       <form method="post" action="/logout" class="inline">
         {{ csrf_input(csrf) }}
         <button class="btn btn-sm btn-ghost" type="submit">{{ icon('logout') }} Sair</button>

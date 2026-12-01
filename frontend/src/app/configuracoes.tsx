@@ -125,7 +125,7 @@ export default function SettingsPage() {
               <SettingsRow
                 icon={ShieldCheck}
                 label="Privacidade e dados pessoais"
-                onPress={() => router.push('/institucional/privacidade')}
+                onPress={() => router.push(user ? '/perfil?aba=privacidade' : '/institucional/privacidade')}
               />
             </View>
           </Reveal>

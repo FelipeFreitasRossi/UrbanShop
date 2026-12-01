@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @SpringBootApplication
 @ConfigurationPropertiesScan
 @EnableAsync
+@org.springframework.scheduling.annotation.EnableScheduling
 public class ApiApplication {
 
     public static void main(String[] args) {

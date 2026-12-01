@@ -416,3 +416,52 @@ a.hero-kpi:hover { border-color: var(--line-strong); }
 .grid-main > .card > .chart { flex: 0 0 auto; }
 .grid-main > .card > .chart + .mini-stats { margin-top: 14px; }
 .grid-main > .card > .empty { min-height: 220px; }
+
+/* estoque por tamanho */
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.stock-grid[hidden] { display: none; }
+.stock-cell { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--text); text-align: center; }
+.stock-cell span { font-weight: 700; font-size: 13px; }
+.stock-cell input { height: 36px; text-align: center; padding: 0 6px; }
+.stock-cell:has(input:not(:placeholder-shown)) { border-color: rgba(201, 162, 77, .55); background: var(--gold-soft); }
+
+/* ---------------------------------------------- cupons, frete e resgates */
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.ship-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.ship-region { border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 10px; }
+.ship-region h3 { margin: 0; font-size: 15px; }
+.ship-region .ufs { font-size: 12px; color: var(--faint); }
+.ship-region .row { gap: 10px; }
+.ship-region.has-error { border-color: var(--danger); }
+.ship-region.has-error input { border-color: var(--danger); }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ship-region .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ship-region .field { margin: 0; }
+.ship-region .err { font-size: 12px; line-height: 1.4; color: var(--danger); }
+.mono, .badge { white-space: nowrap; }
+
+/* ---------------------------------------------- minha conta / equipe */
+.card-title { font-size: 17px; margin: 0 0 14px; }
+.codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 18px; }
+.codes span { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 10px; text-align: center; font-size: 15px; }
+.steps { padding-left: 18px; line-height: 1.7; }
+.setup-key { font-size: 15px; color: var(--gold); white-space: normal; word-break: normal; display: inline-block; }
+.form-grid > .card { align-self: start; }
+.inline-form { display: grid; gap: 10px; margin: 12px 0; }
+.danger-zone { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+.danger-zone summary { cursor: pointer; color: var(--danger); font-size: 14px; }
+.danger-zone form { margin-top: 12px; display: grid; gap: 10px; }
+.temp-pass { font-size: 18px; letter-spacing: .06em; }
+a.who { text-decoration: none; color: inherit; display: block; border-radius: 10px; padding: 6px; margin: -6px; }
+a.who:hover { background: rgba(255,255,255,.04); }
+.who-hint { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--gold); font-size: 11px; }
+.who-hint svg { width: 12px; height: 12px; }
+.form-grid > .card + .card { margin-top: 0; }
+.review-list { display: grid; gap: 14px; }
+.review-list > .card + .card { margin-top: 0; }
+.review h3 { margin: 10px 0 4px; font-size: 16px; }
+.review p { margin: 6px 0 0; line-height: 1.55; white-space: pre-line; }
+.review-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.review .foot { display: flex; gap: 8px; margin-top: 14px; }
+.stars { color: var(--line-strong); letter-spacing: 2px; font-size: 16px; }
+.stars .on { color: var(--gold); }

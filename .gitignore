@@ -31,3 +31,6 @@ venv/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# ---- Cópias de segurança (têm dados pessoais) ----
+backups/

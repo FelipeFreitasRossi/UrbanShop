@@ -226,6 +226,7 @@ export default function OrderPage() {
                       </UText>
                       <UText variant="small">
                         {item.size ? `Tamanho ${item.size} · ` : ''}
+                        {item.color ? `${item.color} · ` : ''}
                         {item.quantity} × {formatPrice(item.unitPrice)}
                       </UText>
                     </View>
@@ -234,7 +235,13 @@ export default function OrderPage() {
                 ))}
                 <View style={styles.divider} />
                 <Row label="Subtotal" value={formatPrice(order.subtotal)} />
+                {order.discount ? (
+                  <Row label={`Cupom ${order.couponCode ?? ''}`.trim()} value={`− ${formatPrice(order.discount)}`} />
+                ) : null}
                 <Row label="Frete" value={order.shipping === 0 ? 'Grátis' : formatPrice(order.shipping)} />
+                {order.deliveryText && order.status !== 'DELIVERED' && order.status !== 'CANCELED' ? (
+                  <UText variant="caption">Prazo de entrega: {order.deliveryText} após a confirmação do pagamento.</UText>
+                ) : null}
                 <Row label="Total" value={formatPrice(order.total)} strong />
               </View>
 

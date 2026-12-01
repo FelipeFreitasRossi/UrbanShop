@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 
-from .db import ORDERS, PRODUCTS, get_db
+from .db import COUPONS, ORDERS, PRODUCTS, get_db
+from .loyalty import credit_order
 
 STATUS_LABELS = {
     "PENDING_PAYMENT": "Aguardando pagamento",
@@ -34,7 +35,11 @@ EMAIL_TEXT = {
     "PAID": ("Pagamento confirmado", "Recebemos o pagamento do seu pedido. Agora é com a gente: já vamos separar suas peças."),
     "PREPARING": ("Pedido em preparação", "Suas peças estão sendo separadas e embaladas com cuidado."),
     "SHIPPED": ("Seu pedido saiu para entrega", "Seu pedido está a caminho! Acompanhe pelo app."),
-    "DELIVERED": ("Pedido entregue", "Seu pedido foi entregue. Esperamos que você curta muito suas peças!"),
+    "DELIVERED": (
+        "Pedido entregue",
+        "Seu pedido foi entregue. Esperamos que você curta muito suas peças! "
+        "Os pontos desta compra já estão no seu cartão Urban Club.",
+    ),
     "CANCELED": ("Pedido cancelado", "Seu pedido foi cancelado. Se tiver dúvidas, fale com a gente."),
 }
 
@@ -98,7 +103,21 @@ async def change_status(order: dict, new_status: str, admin_email: str, tracking
             inc["salesCount"] = qty  # alimenta "Mais vendidos" na loja
         if new_status == "CANCELED":
             inc["stock"] = qty  # devolve ao estoque
+            size = item.get("size")
+            if size and "." not in size and not size.startswith("$"):
+                inc[f"stockBySize.{size}"] = qty
             if undo_sales:
                 inc["salesCount"] = -qty
         if inc:
             await db[PRODUCTS].update_one({"_id": pid}, {"$inc": inc})
+
+    if new_status == "CANCELED":
+        # O cupom usado volta a valer (inclusive os do Urban Club).
+        coupon = order.get("coupon") or {}
+        if coupon.get("code"):
+            await db[COUPONS].update_one(
+                {"code": coupon["code"], "usedCount": {"$gt": 0}},
+                {"$inc": {"usedCount": -1}, "$pull": {"usedBy": order.get("userId")}},
+            )
+    if new_status == "DELIVERED":
+        await credit_order(order)

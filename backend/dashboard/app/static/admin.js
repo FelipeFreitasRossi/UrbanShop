@@ -122,6 +122,22 @@
     rewardType.addEventListener('change', syncReward);
     syncReward();
   }
+  var couponType = $('[data-coupon-type]');
+  var couponValue = $('[data-coupon-value]');
+  if (couponType && couponValue) {
+    var cLabel = $('[data-value-label]', couponValue);
+    var cInput = $('input', couponValue);
+    var syncCoupon = function () {
+      var t = couponType.value;
+      var needs = t === 'PERCENT' || t === 'FIXED';
+      couponValue.hidden = !needs;
+      cInput.disabled = !needs;
+      cLabel.textContent = t === 'PERCENT' ? 'Desconto (%)' : 'Desconto (R$)';
+      cInput.placeholder = t === 'PERCENT' ? '10' : '20,00';
+    };
+    couponType.addEventListener('change', syncCoupon);
+    syncCoupon();
+  }
   // ---------------------------------------------- aviso de novo pedido
   var badge = $('[data-orders-badge]');
   var toast = $('[data-toast]');
@@ -250,4 +266,20 @@
       slice.addEventListener('mouseleave', clear);
     });
   });
+
+  // ---------------------------------------------- total do estoque por tamanho
+  var totalEl = $('[data-stock-total]');
+  if (totalEl) {
+    var sumStock = function () {
+      var total = 0;
+      $$('[data-stock-input]').forEach(function (input) {
+        if (!input.disabled && input.value !== '') total += Math.max(0, parseInt(input.value, 10) || 0);
+      });
+      totalEl.textContent = 'Total: ' + total + ' un.';
+    };
+    $$('[data-stock-input]').forEach(function (input) { input.addEventListener('input', sumStock); });
+    var cat = $('[data-category]');
+    if (cat) cat.addEventListener('change', sumStock);
+    sumStock();
+  }
 })();

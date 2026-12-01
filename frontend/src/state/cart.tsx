@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useMemo } from 'react';
 import { useAuth } from './auth';
+import { useAccountSync } from './useAccountSync';
 import { usePersistentState } from './usePersistentState';
+import { saveCart } from '../services/userState';
 
 /**
  * Sacola de compras — somente para clientes cadastrados.
@@ -19,6 +21,8 @@ export type CartItem = {
   /** Preço unitário exibido (o servidor confirma no checkout). */
   unitPrice: number;
   size: string | null;
+  /** Cor escolhida (quando o produto tem mais de uma). */
+  color?: string | null;
   quantity: number;
   /** Limite de unidades (estoque informado pela API). */
   maxQuantity: number;
@@ -43,12 +47,30 @@ const MAX_PER_ITEM = 10;
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [items, setItems] = usePersistentState<CartItem[]>(user ? `urbanshop.cart.${user.id}` : null, []);
+  const [items, setItems, ready] = usePersistentState<CartItem[]>(user ? `urbanshop.cart.${user.id}` : null, []);
+
+  // Sacola igual no celular e no computador (salva na conta).
+  useAccountSync<CartItem>({
+    userId: user?.id ?? null,
+    ready,
+    items,
+    setItems,
+    pick: (state) => state.cart ?? [],
+    merge: (local, server) => {
+      const byKey = new Map<string, CartItem>();
+      for (const i of [...server, ...local]) {
+        const prev = byKey.get(i.key);
+        byKey.set(i.key, prev ? { ...i, quantity: Math.min(i.maxQuantity, Math.max(prev.quantity, i.quantity)) } : i);
+      }
+      return [...byKey.values()].slice(0, 30);
+    },
+    save: saveCart,
+  });
 
   const add = useCallback(
     (input: AddInput) => {
       if (!user) return;
-      const key = `${input.productId}::${input.size ?? 'unico'}`;
+      const key = `${input.productId}::${input.size ?? 'unico'}${input.color ? `::${input.color}` : ''}`;
       const limit = Math.max(1, Math.min(MAX_PER_ITEM, input.maxQuantity));
       setItems((prev) => {
         const existing = prev.find((i) => i.key === key);

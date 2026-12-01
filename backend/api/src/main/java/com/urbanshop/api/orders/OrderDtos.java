@@ -18,6 +18,7 @@ public final class OrderDtos {
     public record ItemRequest(
             @NotBlank(message = "Produto inválido.") @Size(max = 40) String productId,
             @Size(max = 10) String size,
+            @Size(max = 30) String color,
             @Min(value = 1, message = "Quantidade mínima é 1.") @Max(value = 10, message = "Máximo de 10 unidades por item.") int quantity) {
     }
 
@@ -25,12 +26,16 @@ public final class OrderDtos {
             @NotEmpty(message = "Sua sacola está vazia.") @Size(max = 20, message = "Máximo de 20 itens por pedido.") List<@Valid ItemRequest> items,
             @Size(max = 40) String addressId,
             @Size(max = 300, message = "Observação muito longa.") String notes,
+            @Size(max = 30) String couponCode,
             /** Gerado pelo app para não criar o mesmo pedido duas vezes se a internet cair. */
             @Size(max = 64) String requestId) {
     }
 
     public record QuoteRequest(
-            @NotEmpty(message = "Sua sacola está vazia.") @Size(max = 20) List<@Valid ItemRequest> items) {
+            @NotEmpty(message = "Sua sacola está vazia.") @Size(max = 20) List<@Valid ItemRequest> items,
+            /** Endereço para calcular o frete (sem ele, usa o principal). */
+            @Size(max = 40) String addressId,
+            @Size(max = 30) String couponCode) {
     }
 
     public record QuoteItem(
@@ -38,6 +43,7 @@ public final class OrderDtos {
             String name,
             String image,
             String size,
+            String color,
             int quantity,
             double unitPrice,
             double total,
@@ -48,10 +54,20 @@ public final class OrderDtos {
     public record QuoteResponse(
             List<QuoteItem> items,
             double subtotal,
+            double discount,
             double shipping,
             double total,
             double freeShippingFrom,
-            boolean canCheckout) {
+            boolean canCheckout,
+            String couponCode,
+            String couponLabel,
+            /** Motivo de o cupom não valer (o pedido ainda pode ser feito sem ele). */
+            String couponError,
+            /** false quando o cliente ainda não tem endereço: o frete é uma estimativa. */
+            boolean shippingKnown,
+            int minDays,
+            int maxDays,
+            String deliveryText) {
     }
 
     public record OrderItem(
@@ -60,6 +76,7 @@ public final class OrderDtos {
             String name,
             String image,
             String size,
+            String color,
             int quantity,
             double unitPrice,
             double total) {
@@ -89,7 +106,10 @@ public final class OrderDtos {
             String updatedAt,
             List<OrderItem> items,
             double subtotal,
+            double discount,
+            String couponCode,
             double shipping,
+            String deliveryText,
             double total,
             String paymentMethod,
             /** PENDING ou CONFIRMED. */

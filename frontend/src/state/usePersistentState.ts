@@ -8,11 +8,14 @@ import { storage } from '../utils/storage';
 export function usePersistentState<T>(key: string | null, initial: T) {
   const [value, setValue] = useState<T>(initial);
   const loadedKey = useRef<string | null>(null);
+  /** Chave já carregada do aparelho (para sincronizar com a conta só depois disso). */
+  const [ready, setReady] = useState<string | null>(null);
 
   // Carrega quando a conta muda (login/logout).
   useEffect(() => {
     let cancelled = false;
     loadedKey.current = null;
+    setReady(null);
     if (!key) {
       setValue(initial);
       return;
@@ -25,6 +28,7 @@ export function usePersistentState<T>(key: string | null, initial: T) {
         setValue(initial);
       }
       loadedKey.current = key;
+      setReady(key);
     });
     return () => {
       cancelled = true;
@@ -37,5 +41,5 @@ export function usePersistentState<T>(key: string | null, initial: T) {
     if (key && loadedKey.current === key) storage.set(key, JSON.stringify(value));
   }, [key, value]);
 
-  return [value, setValue] as const;
+  return [value, setValue, ready === key && key !== null] as const;
 }

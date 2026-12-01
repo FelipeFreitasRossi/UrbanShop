@@ -20,6 +20,11 @@ ADDRESSES = "addresses"
 LOYALTY_CARDS = "loyalty_cards"
 NEWSLETTER = "newsletter"
 AUDIT = "admin_audit"
+COUPONS = "coupons"
+SETTINGS = "settings"
+LOYALTY_TX = "loyalty_transactions"
+REDEMPTIONS = "loyalty_redemptions"
+REVIEWS = "reviews"
 
 
 def get_db() -> AsyncDatabase:
@@ -73,4 +78,17 @@ async def ensure_indexes() -> None:
     )
     await _ensure(db[REWARDS], [("active", ASCENDING), ("pointsCost", ASCENDING)], name="active_1_pointsCost_1")
     await _ensure(db[ADMINS], [("email", ASCENDING)], name="email_1", unique=True)
+    await _ensure(db[COUPONS], [("code", ASCENDING)], name="code_1", unique=True)
+    await _ensure(db[COUPONS], [("userId", ASCENDING)], name="userId_1", sparse=True)
+    await _ensure(db[LOYALTY_TX], [("userId", ASCENDING), ("createdAt", DESCENDING)], name="userId_1_createdAt_-1")
+    await _ensure(
+        db[LOYALTY_TX],
+        [("orderId", ASCENDING)],
+        name="orderId_1",
+        unique=True,
+        partialFilterExpression={"orderId": {"$type": "objectId"}},
+    )
+    await _ensure(db[REDEMPTIONS], [("userId", ASCENDING), ("createdAt", DESCENDING)], name="userId_1_createdAt_-1")
+    await _ensure(db[REVIEWS], [("status", ASCENDING), ("createdAt", DESCENDING)], name="status_1_createdAt_-1")
+    await _ensure(db[REDEMPTIONS], [("status", ASCENDING), ("createdAt", DESCENDING)], name="status_1_createdAt_-1")
     await _ensure(db[AUDIT], [("createdAt", DESCENDING)], name="createdAt_-1")

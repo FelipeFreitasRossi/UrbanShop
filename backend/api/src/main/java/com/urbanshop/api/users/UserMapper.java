@@ -34,7 +34,9 @@ public class UserMapper {
                 user.getBirthDate(),
                 user.isEmailVerified(),
                 user.getRoles().stream().map(Enum::name).sorted().toList(),
-                addresses.stream().map(UserMapper::toAddressResponse).toList());
+                addresses.stream().map(UserMapper::toAddressResponse).toList(),
+                user.getConsents() != null && user.getConsents().marketing(),
+                user.getConsents() != null && user.getConsents().birthdayCampaigns());
     }
 
     public static AddressResponse toAddressResponse(Address a) {

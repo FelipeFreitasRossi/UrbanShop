@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}Equipe{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Administração</div><h1>Equipe</h1>
+  <p class="dim small"><b>Dono</b>: acesso total. <b>Equipe</b>: vendas, produtos, clientes, Urban Club e cupons (sem Equipe, Frete e Registro de atividades).</p></div>
+  <a class="btn" href="/equipe/atividades">{{ icon('chart') }} Registro de atividades</a>
+</div>
+
+{% if temp_password %}
+<div class="card" role="alert" style="margin-bottom:16px;border-color:var(--gold)">
+  <b>Senha provisória de {{ temp_password.email }}:</b>
+  <div class="mono temp-pass" style="margin:8px 0">{{ temp_password.password }}</div>
+  <p class="dim small">Passe esta senha pessoalmente ou por um canal seguro. Ela aparece só agora; no primeiro acesso, a pessoa cria a senha definitiva.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Nome</th><th>Perfil</th><th>2 etapas</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for m in members %}
+      <tr>
+        <td><b>{{ m.name }}</b>{% if m._id == admin._id %} <span class="badge gold">Você</span>{% endif %}<div class="dim small">{{ m.email }}</div></td>
+        <td>
+          {% if m._id == admin._id %}{{ ROLES.get(m.role, m.role) }}{% else %}
+          <form method="post" action="/equipe/{{ m._id }}/perfil" class="inline" data-autosubmit>{{ csrf_input(csrf) }}
+            <select name="role" aria-label="Perfil de {{ m.name }}">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if m.role == k }}>{{ l }}</option>{% endfor %}</select>
+            <button class="btn btn-sm" type="submit">Salvar</button>
+          </form>{% endif %}
+        </td>
+        <td>{% if m.totpEnabled %}<span class="badge ok">Ativa</span>{% else %}<span class="badge">Não</span>{% endif %}</td>
+        <td>{{ m.lastLoginAt | br_date(true) }}</td>
+        <td>{% if not m.get('active', True) %}<span class="badge danger">Desativado</span>{% elif m.mustChangePassword %}<span class="badge gold">Senha provisória</span>{% else %}<span class="badge ok">Ativo</span>{% endif %}</td>
+        <td class="right">
+          {% if m._id != admin._id %}
+          <form method="post" action="/equipe/{{ m._id }}/senha" class="inline" data-confirm="Gerar uma nova senha provisória para {{ m.email }}?">{{ csrf_input(csrf) }}
+            <button class="btn btn-sm" type="submit">{{ icon('lock') }} Nova senha</button></form>
+          <form method="post" action="/equipe/{{ m._id }}/ativar" class="inline">{{ csrf_input(csrf) }}
+            <button class="btn btn-sm {{ 'btn-danger' if m.get('active', True) }}" type="submit">{{ 'Desativar' if m.get('active', True) else 'Reativar' }}</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<section class="card" style="margin-top:16px">
+  <h2 class="card-title">Adicionar pessoa</h2>
+  <form method="post" action="/equipe" novalidate>
+    {{ csrf_input(csrf) }}
+    <div class="row">
+      <div class="field {{ 'has-error' if errors.name }}"><label for="name">Nome</label>
+        <input id="name" name="name" type="text" maxlength="80" value="{{ form.name or '' }}">{{ field_error(errors, 'name') }}</div>
+      <div class="field {{ 'has-error' if errors.email }}"><label for="email">E-mail de acesso</label>
+        <input id="email" name="email" type="email" maxlength="160" value="{{ form.email or '' }}">{{ field_error(errors, 'email') }}</div>
+      <div class="field {{ 'has-error' if errors.role }}"><label for="role">Perfil</label>
+        <select id="role" name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}" {{ 'selected' if form.role == k }}>{{ l }}</option>{% endfor %}</select>{{ field_error(errors, 'role') }}</div>
+    </div>
+    <button class="btn btn-gold" type="submit">{{ icon('plus') }} Criar acesso com senha provisória</button>
+  </form>
+</section>
+{% endblock %}

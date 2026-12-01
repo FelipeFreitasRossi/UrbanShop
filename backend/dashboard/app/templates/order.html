@@ -55,12 +55,14 @@
     <div class="table-wrap"><table><tbody>
     {% for i in order['items'] %}
       <tr><td><div class="prod">{% if i.image %}<img class="thumb" src="{{ i.image }}" alt="" loading="lazy">{% endif %}
-        <div><b>{{ i.name }}</b><div class="dim small">{% if i.size %}Tamanho {{ i.size }} · {% endif %}{{ i.quantity }} × {{ i.unitPriceCents | money }}</div></div></div></td>
+        <div><b>{{ i.name }}</b><div class="dim small">{% if i.size %}Tamanho {{ i.size }} · {% endif %}{% if i.color %}{{ i.color }} · {% endif %}{{ i.quantity }} × {{ i.unitPriceCents | money }}</div></div></div></td>
         <td class="right"><b>{{ i.totalCents | money }}</b></td></tr>
     {% endfor %}
       <tr><td class="dim">Subtotal</td><td class="right">{{ order.subtotalCents | money }}</td></tr>
-      <tr><td class="dim">Frete</td><td class="right">{{ 'Grátis' if not order.shippingCents else (order.shippingCents | money) }}</td></tr>
+      {% if order.discountCents %}<tr><td class="dim">Cupom <span class="mono">{{ (order.coupon or {}).code }}</span></td><td class="right gold">− {{ order.discountCents | money }}</td></tr>{% endif %}
+      <tr><td class="dim">Frete{% if order.shippingEstimate %} <span class="small">({{ order.shippingEstimate.minDays }}–{{ order.shippingEstimate.maxDays }} dias úteis){% if (order.coupon or {}).freeShipping %} · cupom{% endif %}</span>{% endif %}</td><td class="right">{{ 'Grátis' if not order.shippingCents else (order.shippingCents | money) }}</td></tr>
       <tr><td><b>Total</b></td><td class="right"><b class="gold">{{ order.totalCents | money }}</b></td></tr>
+      {% if order.pointsEarned %}<tr><td class="dim small" colspan="2">{{ order.pointsEarned }} pontos do Urban Club creditados ao cliente.</td></tr>{% endif %}
     </tbody></table></div>
     {% if order.notes %}<p class="small"><b>Observação do cliente:</b> {{ order.notes }}</p>{% endif %}
   </section>

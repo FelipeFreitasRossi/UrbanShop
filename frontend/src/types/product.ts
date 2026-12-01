@@ -26,9 +26,14 @@ export type Product = {
   sizes: string[];
   colors: ProductColor[];
   stock: number;
+  /** Estoque de cada tamanho (ex.: { P: 3, M: 0 }). */
+  stockBySize?: Record<string, number> | null;
   sku: string;
   status: ProductStatus;
   createdAt: string;
+  /** Nota média das avaliações publicadas (sem avaliações: null). */
+  ratingAvg?: number | null;
+  ratingCount?: number;
 };
 
 export type Page<T> = {

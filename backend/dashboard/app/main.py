@@ -18,10 +18,23 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import routes_auth, routes_customers, routes_orders, routes_dashboard, routes_products, routes_rewards
+from . import (
+    routes_account,
+    routes_auth,
+    routes_coupons,
+    routes_customers,
+    routes_dashboard,
+    routes_orders,
+    routes_products,
+    routes_redemptions,
+    routes_reviews,
+    routes_rewards,
+    routes_shipping,
+    routes_team,
+)
 from .config import MEDIA_DIR, get_settings
 from .db import close_db, ensure_indexes
-from .security import SESSION_HOURS, LoginRequired
+from .security import SESSION_HOURS, LoginRequired, PasswordChangeRequired
 from .web import redirect, render, templates
 
 log = logging.getLogger("urbanshop.dashboard")
@@ -87,9 +100,15 @@ app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 app.include_router(routes_auth.router)
+app.include_router(routes_account.router)
+app.include_router(routes_team.router)
 app.include_router(routes_dashboard.router)
 app.include_router(routes_products.router)
+app.include_router(routes_redemptions.router)  # antes de /recompensas/{id}
 app.include_router(routes_rewards.router)
+app.include_router(routes_coupons.router)
+app.include_router(routes_reviews.router)
+app.include_router(routes_shipping.router)
 app.include_router(routes_customers.router)
 app.include_router(routes_orders.router)
 
@@ -102,6 +121,11 @@ async def robots():
 @app.exception_handler(LoginRequired)
 async def login_required(request: Request, _: LoginRequired):
     return redirect("/login")
+
+
+@app.exception_handler(PasswordChangeRequired)
+async def password_change_required(request: Request, _: PasswordChangeRequired):
+    return redirect("/conta")
 
 
 @app.exception_handler(HTTPException)

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}Minha conta{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Segurança</div><h1>Minha conta</h1>
+  <p class="dim small">{{ admin.name }} · {{ admin.email }} · {{ 'Dono' if admin.role == 'OWNER' else 'Equipe' }}</p></div>
+</div>
+
+{% if admin.mustChangePassword %}<div class="flash" role="alert">Você entrou com uma senha provisória. Crie a sua senha definitiva para usar o painel.</div>{% endif %}
+
+<div class="form-grid">
+  <section class="card">
+    <h2 class="card-title">Alterar senha</h2>
+    <form method="post" action="/conta/senha" novalidate>
+      {{ csrf_input(csrf) }}
+      <div class="field {{ 'has-error' if errors and errors.current }}">
+        <label for="current">Senha atual</label>
+        <input id="current" name="current" type="password" autocomplete="current-password" required>
+        {{ field_error(errors, 'current') }}
+      </div>
+      <div class="field {{ 'has-error' if errors and errors.new }}">
+        <label for="new">Nova senha</label>
+        <input id="new" name="new" type="password" autocomplete="new-password" minlength="10" required>
+        {{ field_error(errors, 'new') }}
+        <div class="dim small">Pelo menos 10 caracteres, com letras e números.</div>
+      </div>
+      <div class="field {{ 'has-error' if errors and errors.confirm }}">
+        <label for="confirm">Repita a nova senha</label>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+        {{ field_error(errors, 'confirm') }}
+      </div>
+      <button class="btn btn-gold" type="submit">Salvar nova senha</button>
+    </form>
+  </section>
+
+  <section class="card" id="2fa">
+    <h2 class="card-title">Verificação em duas etapas</h2>
+    {% if new_codes %}
+      <div class="flash" role="alert"><span><b>Guarde estes códigos de recuperação</b> (anote ou imprima). Cada um funciona uma vez, se você perder o celular. Eles não aparecem de novo.</span></div>
+      <div class="codes mono">{% for c in new_codes %}<span>{{ c }}</span>{% endfor %}</div>
+    {% endif %}
+    {% if admin.totpEnabled %}
+      <p><span class="badge ok">Ativada</span> Além da senha, o painel pede o código do app autenticador.</p>
+      <p class="dim small">{{ recovery_left or 0 }} códigos de recuperação disponíveis.</p>
+      <form method="post" action="/conta/2fa/codigos" class="inline-form" novalidate>
+        {{ csrf_input(csrf) }}
+        <div class="field"><label for="pw-codes">Senha</label><input id="pw-codes" name="password" type="password" autocomplete="current-password"></div>
+        <button class="btn" type="submit">Gerar novos códigos de recuperação</button>
+        {% if codes_error %}<div class="err" role="alert">{{ codes_error }}</div>{% endif %}
+      </form>
+      <details class="danger-zone">
+        <summary>Desativar a verificação em duas etapas</summary>
+        <form method="post" action="/conta/2fa/desativar" novalidate>
+          {{ csrf_input(csrf) }}
+          <div class="row">
+            <div class="field"><label for="pw-off">Senha</label><input id="pw-off" name="password" type="password" autocomplete="current-password"></div>
+            <div class="field"><label for="code-off">Código do app</label><input id="code-off" name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+          </div>
+          {% if disable_error %}<div class="err" role="alert">{{ disable_error }}</div>{% endif %}
+          <button class="btn btn-danger" type="submit">Desativar</button>
+        </form>
+      </details>
+    {% elif setup_key %}
+      <ol class="steps small">
+        <li>Instale um app autenticador no celular (Google Authenticator, Microsoft Authenticator ou Authy).</li>
+        <li>No app, toque em <b>+</b> → <b>Inserir chave de configuração</b> e digite:<br>
+          Conta: <b>UrbanShop Painel</b> · Chave: <b class="mono setup-key">{{ setup_key }}</b> · Tipo: <b>baseado em tempo</b></li>
+        <li>Digite abaixo o código de 6 números que aparecer no app.</li>
+      </ol>
+      <form method="post" action="/conta/2fa/ativar" novalidate>
+        {{ csrf_input(csrf) }}
+        <div class="field {{ 'has-error' if totp_error }}">
+          <label for="code">Código do app</label>
+          <input id="code" name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required style="font-size:20px;letter-spacing:.25em">
+          {% if totp_error %}<div class="err" role="alert">{{ totp_error }}</div>{% endif %}
+        </div>
+        <div class="form-actions-inline">
+          <button class="btn btn-gold" type="submit">Ativar</button>
+        </div>
+      </form>
+      <form method="post" action="/conta/2fa/cancelar" class="inline">{{ csrf_input(csrf) }}<button class="btn btn-ghost btn-sm" type="submit">Cancelar</button></form>
+    {% else %}
+      <p class="dim">Proteja o painel mesmo se alguém descobrir sua senha: além dela, será pedido um código que muda a cada 30 segundos no seu celular.</p>
+      <form method="post" action="/conta/2fa/iniciar">{{ csrf_input(csrf) }}
+        <button class="btn btn-gold" type="submit">{{ icon('lock') }} Ativar verificação em duas etapas</button></form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

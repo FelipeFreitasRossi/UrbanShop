@@ -200,20 +200,32 @@ def parse_product_form(form: dict, media_base_url: str) -> FormResult:
 
     d["featured"] = form.get("featured") == "on"
 
-    stock = _int(form, "stock")
-    if stock is None or not 0 <= stock <= 100_000:
-        r.errors["stock"] = "Informe o estoque (0 ou mais)."
-    d["stock"] = stock or 0
 
     d["sku"] = _text(form, "sku", 40).upper()
     if d["sku"] and not re.fullmatch(r"[A-Z0-9-]{3,40}", d["sku"]):
         r.errors["sku"] = "SKU: use letras, números e hífen."
 
+    # Estoque separado por tamanho: cada tamanho vendido tem a sua quantidade.
+    # Campo vazio = tamanho não vendido; 0 = vendido, mas esgotado.
     group = SIZE_GROUPS[size_group_for(d.get("category", ""))]
-    sizes = [s for s in form.get("sizes", []) if s in group]
-    d["sizes"] = sorted(set(sizes), key=group.index)
-    if not d["sizes"] and "category" not in r.errors:
-        r.errors["sizes"] = "Marque pelo menos um tamanho."
+    stock_by_size: dict[str, int] = {}
+    for size in group:
+        raw = _text(form, f"stock_{size}", 8)
+        if raw == "":
+            continue
+        try:
+            qty = int(raw)
+        except ValueError:
+            qty = -1
+        if not 0 <= qty <= 100_000:
+            r.errors["sizes"] = f"Estoque inválido no tamanho {size}."
+            continue
+        stock_by_size[size] = qty
+    d["sizes"] = [size for size in group if size in stock_by_size]
+    d["stockBySize"] = stock_by_size
+    d["stock"] = sum(stock_by_size.values())
+    if not d["sizes"] and "category" not in r.errors and "sizes" not in r.errors:
+        r.errors["sizes"] = "Informe a quantidade de pelo menos um tamanho."
 
     colors = []
     for name, hex_ in zip(form.get("color_name", []), form.get("color_hex", [])):

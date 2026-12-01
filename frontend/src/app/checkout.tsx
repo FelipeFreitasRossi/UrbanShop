@@ -1,7 +1,7 @@
-import { useRouter } from 'expo-router';
-import { CircleAlert, LogIn, MailWarning, MapPin, ShoppingBag } from 'lucide-react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { CircleAlert, LogIn, MailWarning, MapPin, ShoppingBag, Tag, X } from 'lucide-react-native';
 import React, { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Container } from '../components/layout/Container';
 import { Screen } from '../components/layout/Screen';
@@ -18,7 +18,7 @@ import { createOrder, quoteOrder } from '../services/orders';
 import { useAuth } from '../state/auth';
 import { useCart } from '../state/cart';
 import { makeStyles, useColors } from '../theme/ThemeProvider';
-import { radius, spacing } from '../theme/tokens';
+import { fonts, radius, spacing } from '../theme/tokens';
 import { formatPrice } from '../utils/format';
 
 /**
@@ -29,21 +29,31 @@ export default function CheckoutPage() {
   const styles = useStyles();
   const colors = useColors();
   const router = useRouter();
+  const params = useLocalSearchParams<{ cupom?: string }>();
   const { status, user } = useAuth();
   const { items, clear } = useCart();
   const { isDesktop } = useBreakpoint();
 
   const input = useMemo(
-    () => items.map((i) => ({ productId: i.productId, size: i.size, quantity: i.quantity })),
+    () => items.map((i) => ({ productId: i.productId, size: i.size, color: i.color ?? null, quantity: i.quantity })),
     [items],
   );
   const key = JSON.stringify(input);
   const canQuote = !!user?.emailVerified && input.length > 0;
-  const quote = useRequest(() => (canQuote ? quoteOrder(input) : Promise.resolve(null)), [key, canQuote]);
 
   const addresses = user?.addresses ?? [];
   const [picked, setAddressId] = useState<string | undefined>();
   const addressId = picked ?? (addresses.find((a) => a.isDefault) ?? addresses[0])?.id;
+
+  // Cupom: vem digitado pelo cliente ou do resgate do Urban Club (?cupom=UC-...).
+  const initialCoupon = typeof params.cupom === 'string' ? params.cupom.toUpperCase().slice(0, 30) : '';
+  const [couponText, setCouponText] = useState(initialCoupon);
+  const [coupon, setCoupon] = useState(initialCoupon);
+
+  const quote = useRequest(
+    () => (canQuote ? quoteOrder(input, { addressId, couponCode: coupon || undefined }) : Promise.resolve(null)),
+    [key, canQuote, addressId, coupon],
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Mesmo id em novas tentativas: se a internet cair, o servidor não duplica o pedido.
@@ -76,7 +86,12 @@ export default function CheckoutPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const order = await createOrder({ items: input, addressId, requestId: requestId.current });
+      const order = await createOrder({
+        items: input,
+        addressId,
+        couponCode: q.couponCode ?? undefined,
+        requestId: requestId.current,
+      });
       clear();
       router.replace(`/pedido/${order.number}?novo=1`);
     } catch (e) {
@@ -147,7 +162,7 @@ export default function CheckoutPage() {
                 <View style={styles.panel}>
                   <UText variant="h3">Itens</UText>
                   {q.items.map((item) => (
-                    <View key={`${item.productId}-${item.size}`} style={styles.item}>
+                    <View key={`${item.productId}-${item.size}-${item.color ?? ''}`} style={styles.item}>
                       <View style={styles.thumb}>
                         {item.image ? (
                           <Image source={{ uri: sized(item.image, 300) }} style={styles.thumbImage} contentFit="cover" />
@@ -159,6 +174,7 @@ export default function CheckoutPage() {
                         </UText>
                         <UText variant="small">
                           {item.size ? `Tamanho ${item.size} · ` : ''}
+                          {item.color ? `${item.color} · ` : ''}
                           {item.quantity} × {formatPrice(item.unitPrice)}
                         </UText>
                         {item.problem ? (
@@ -179,12 +195,65 @@ export default function CheckoutPage() {
               <View style={[styles.panel, styles.summary, isDesktop && { flex: 1 }]}>
                 <UText variant="h3">Resumo</UText>
                 <Row label="Subtotal" value={formatPrice(q.subtotal)} />
+                {q.discount > 0 ? <Row label={`Cupom ${q.couponCode}`} value={`− ${formatPrice(q.discount)}`} gold /> : null}
                 <Row label="Frete" value={q.shipping === 0 ? 'Grátis' : formatPrice(q.shipping)} />
+                {q.deliveryText ? (
+                  <UText variant="caption">Entrega estimada: {q.deliveryText} após a confirmação do pagamento.</UText>
+                ) : null}
                 {q.shipping > 0 && q.freeShippingFrom > 0 ? (
                   <UText variant="caption">
                     Frete grátis a partir de {formatPrice(q.freeShippingFrom)}.
                   </UText>
                 ) : null}
+
+                <View style={styles.coupon}>
+                  {q.couponCode ? (
+                    <View style={styles.couponApplied}>
+                      <Tag size={16} color={colors.gold} />
+                      <View style={styles.flex}>
+                        <UText variant="title">{q.couponCode}</UText>
+                        <UText variant="caption">{q.couponLabel}</UText>
+                      </View>
+                      <Pressable
+                        onPress={() => {
+                          setCoupon('');
+                          setCouponText('');
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Remover cupom"
+                        hitSlop={8}
+                      >
+                        <X size={18} color={colors.textMuted} />
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <View style={styles.couponRow}>
+                      <TextInput
+                        value={couponText}
+                        onChangeText={(t) => setCouponText(t.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 30))}
+                        onSubmitEditing={() => setCoupon(couponText.trim())}
+                        placeholder="Cupom de desconto"
+                        placeholderTextColor={colors.textMuted}
+                        autoCapitalize="characters"
+                        autoCorrect={false}
+                        accessibilityLabel="Cupom de desconto"
+                        style={styles.couponInput}
+                      />
+                      <Button
+                        label="Aplicar"
+                        variant="outline"
+                        disabled={!couponText.trim() || quote.status === 'loading'}
+                        onPress={() => setCoupon(couponText.trim())}
+                      />
+                    </View>
+                  )}
+                  {q.couponError && coupon ? (
+                    <UText variant="caption" color={colors.danger}>
+                      {q.couponError}
+                    </UText>
+                  ) : null}
+                </View>
+
                 <View style={styles.divider} />
                 <Row label="Total" value={formatPrice(q.total)} strong />
 
@@ -219,12 +288,15 @@ export default function CheckoutPage() {
   );
 }
 
-function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+function Row({ label, value, strong = false, gold = false }: { label: string; value: string; strong?: boolean; gold?: boolean }) {
   const styles = useStyles();
+  const colors = useColors();
   return (
     <View style={styles.row}>
       <UText variant={strong ? 'title' : 'body'}>{label}</UText>
-      <UText variant={strong ? 'h3' : 'price'}>{value}</UText>
+      <UText variant={strong ? 'h3' : 'price'} color={gold ? colors.gold : undefined}>
+        {value}
+      </UText>
     </View>
   );
 }
@@ -260,6 +332,30 @@ const useStyles = makeStyles((colors) => ({
   thumb: { width: 64, height: 80, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised },
   thumbImage: { width: '100%', height: '100%' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  coupon: { gap: spacing.xs, marginTop: spacing.xs },
+  couponRow: { flexDirection: 'row', gap: spacing.xs, alignItems: 'center' },
+  couponInput: {
+    flex: 1,
+    height: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    color: colors.text,
+    fontFamily: fonts.bodyMedium,
+    fontSize: 14,
+    letterSpacing: 1,
+  },
+  couponApplied: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.goldLine,
+    backgroundColor: colors.goldSoft,
+  },
   divider: { height: 1, backgroundColor: colors.line, marginVertical: spacing.xs },
   payment: {
     gap: spacing.xxs,

@@ -62,12 +62,27 @@ public class MongoIndexes implements ApplicationRunner {
         // Newsletter: um registro por e-mail.
         ensure(NewsletterSubscriber.class, "email", true, false, null);
 
+        // Sessões (refresh tokens): busca pelo hash e remoção automática ao expirar.
+        ensure("sessions", "tokenHash", true, false, null);
+        ensure("sessions", "userId", false, false, null);
+        ensure("sessions", "expiresAt", false, false, Duration.ZERO);
+
+        // Avaliações por produto e por cliente.
+        ensure("reviews", "productId", false, false, null);
+        ensure("reviews", "userId", false, false, null);
+
+        // Cupons: código único.
+        ensure("coupons", "code", true, false, null);
+
         log.info("Índices do MongoDB verificados.");
     }
 
     private void ensure(Class<?> entity, String field, boolean unique, boolean sparse, Duration ttl) {
-        IndexOperations ops = mongo.indexOps(entity);
-        String collection = mongo.getCollectionName(entity);
+        ensure(mongo.getCollectionName(entity), field, unique, sparse, ttl);
+    }
+
+    private void ensure(String collection, String field, boolean unique, boolean sparse, Duration ttl) {
+        IndexOperations ops = mongo.indexOps(collection);
 
         for (IndexInfo existing : ops.getIndexInfo()) {
             List<IndexField> fields = existing.getIndexFields();

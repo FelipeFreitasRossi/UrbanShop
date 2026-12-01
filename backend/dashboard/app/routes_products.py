@@ -14,6 +14,8 @@ from pymongo.errors import DuplicateKeyError
 from .catalog import CATEGORIES, SIZE_GROUPS, STATUSES, new_sku, parse_product_form, size_group_for
 from .config import get_settings
 from .db import PRODUCTS, get_db
+from starlette.concurrency import run_in_threadpool
+
 from .media import UploadError, save_product_image
 from .sample_data import sample_products
 from .security import audit, current_admin, verify_csrf
@@ -50,7 +52,7 @@ def _form_from_product(p: dict) -> dict:
         "on_sale": bool(p.get("onSale")),
         "promo_cents": p.get("promoPriceCents"),
         "featured": bool(p.get("featured")),
-        "stock": p.get("stock", 0),
+        "stock_by_size": p.get("stockBySize") or _legacy_stock(p),
         "sku": p.get("sku", ""),
         "sizes": p.get("sizes", []),
         "colors": p.get("colors", []),
@@ -71,7 +73,7 @@ def _form_from_post(form: dict, data: dict) -> dict:
         "on_sale": form.get("on_sale") == "on",
         "promo_raw": form.get("promo_price", ""),
         "featured": form.get("featured") == "on",
-        "stock": form.get("stock", ""),
+        "stock_by_size": {k[6:]: v for k, v in form.items() if k.startswith("stock_") and str(v).strip() != ""},
         "sku": form.get("sku", ""),
         "sizes": form.get("sizes", []),
         "colors": data.get("colors", []),
@@ -80,7 +82,16 @@ def _form_from_post(form: dict, data: dict) -> dict:
 
 
 def _empty_form() -> dict:
-    return {"gender": "unissex", "status": "PUBLISHED", "stock": 0, "sizes": [], "colors": [], "images": ""}
+    return {"gender": "unissex", "status": "PUBLISHED", "stock_by_size": {}, "sizes": [], "colors": [], "images": ""}
+
+
+def _legacy_stock(p: dict) -> dict:
+    """Produtos antigos (estoque único): mostra o total no primeiro tamanho para o lojista redistribuir."""
+    sizes = p.get("sizes") or []
+    if not sizes:
+        return {}
+    stock = int(p.get("stock", 0))
+    return {sizes[0]: stock, **{s: 0 for s in sizes[1:]}}
 
 
 def _page(request: Request, admin: dict, form: dict, errors: dict, product: dict | None, status_code: int = 200):
@@ -111,7 +122,8 @@ async def _save_uploads(files) -> tuple[list[str], list[str]]:
     for upload in files[:8]:
         data = await upload.read(8 * 1024 * 1024 + 1)
         try:
-            urls.append(save_product_image(data, upload.filename or "foto"))
+            # Em outra thread: processar a foto e enviar ao Cloudinary não trava o painel.
+            urls.append(await run_in_threadpool(save_product_image, data, upload.filename or "foto"))
         except UploadError as exc:
             problems.append(str(exc))
     return urls, problems
